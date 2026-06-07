@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Pi agent for the Quantar fleet: sole serial owner, verb allowlist enforcer, MQTT phone-home."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Proprietary" }
+license = { text = "MIT" }
 authors = [{ name = "Quantar Fleet" }]
 dependencies = [
     "pyserial>=3.5",

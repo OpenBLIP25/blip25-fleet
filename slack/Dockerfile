@@ -9,6 +9,7 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 COPY pyproject.toml /app/pyproject.toml
+COPY README.md /app/README.md
 COPY quantar_slack /app/quantar_slack
 
 RUN pip install --no-cache-dir .
