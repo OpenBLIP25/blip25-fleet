@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quantar-agent"
+version = "0.1.0"
+description = "Pi agent for the Quantar fleet: sole serial owner, verb allowlist enforcer, MQTT phone-home."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+authors = [{ name = "Quantar Fleet" }]
+dependencies = [
+    "pyserial>=3.5",
+    "paho-mqtt>=2",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "pydantic>=2",
+    "pydantic-settings>=2",
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.4",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+quantar-agent = "quantar_agent.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["quantar_agent*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "W"]
+ignore = ["E501", "UP042"]  # UP042: str+Enum is intentional for pydantic JSON

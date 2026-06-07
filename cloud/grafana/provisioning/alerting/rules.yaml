@@ -1,0 +1,141 @@
+# Grafana provisioned alert rules — Quantar fleet safety net.
+#
+# These mirror the backend rules-engine alert kinds (SPEC §3.3:
+# over_temp | under_voltage | offline) against stored telemetry/alerts, so an
+# operator gets a Grafana notification even if the Slack/MQTT path is degraded.
+# Thresholds match the backend rules engine (backend/app/config.py Thresholds:
+# heatsink_trip_c=75; v28_min=25) and the offline latch in the alerts table.
+#
+# Each rule uses three nodes:
+#   A  = SQL query (the metric, per site, as a numeric time series)
+#   B  = reduce A to its last value
+#   C  = threshold expression -> the alert condition
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: quantar-safety
+    folder: Quantar
+    interval: 1m
+    rules:
+      # ---------------------------------------------------------------------
+      - uid: quantar-over-temp
+        title: "Quantar heatsink over temperature"
+        condition: C
+        for: 2m
+        noDataState: NoData
+        execErrState: Error
+        labels:
+          severity: critical
+          kind: over_temp
+        annotations:
+          summary: "Heatsink temperature exceeds 75 C"
+          description: "A station heatsink has exceeded 75 C over the last samples. Check fans/airflow and TX duty cycle."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: quantar-timescaledb
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              rawSql: "SELECT ts AS time, site AS metric, heatsink_c AS value FROM telemetry WHERE $__timeFilter(ts) AND heatsink_c IS NOT NULL ORDER BY ts"
+          - refId: B
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [75] }
+
+      # ---------------------------------------------------------------------
+      - uid: quantar-under-voltage
+        title: "Quantar 28V rail under voltage"
+        condition: C
+        for: 2m
+        noDataState: NoData
+        execErrState: Error
+        labels:
+          severity: critical
+          kind: under_voltage
+        annotations:
+          summary: "28 V supply rail below 25 V"
+          description: "A station's nominal 28 V rail has sagged below 25 V (matches backend QF_THRESH_v28_min) — possible PSU/battery/charger fault."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: quantar-timescaledb
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              rawSql: "SELECT ts AS time, site AS metric, v28 AS value FROM telemetry WHERE $__timeFilter(ts) AND v28 IS NOT NULL ORDER BY ts"
+          - refId: B
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [25] }
+
+      # ---------------------------------------------------------------------
+      # Offline: the alerts table holds the backend-owned offline latch
+      # (kind='offline', active=true). Surface it as a Grafana alert too.
+      - uid: quantar-offline
+        title: "Quantar station offline"
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          kind: offline
+        annotations:
+          summary: "A station is offline"
+          description: "The backend has latched an offline alert for a site (LWT fired / no birth). The station is unreachable."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: quantar-timescaledb
+            model:
+              refId: A
+              format: time_series
+              rawQuery: true
+              rawSql: "SELECT now() AS time, site AS metric, (active)::int AS value FROM alerts WHERE kind = 'offline' AND active"
+          - refId: B
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }

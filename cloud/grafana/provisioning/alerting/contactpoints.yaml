@@ -1,0 +1,22 @@
+# Grafana provisioned contact points.
+#
+# Placeholder contact point. The CANONICAL alerting path for this fleet is the
+# backend rules engine -> retained MQTT `quantar/<site>/alert` -> Slack + the
+# Home-Assistant bridge (SPEC §3.3). These Grafana rules are a SECONDARY,
+# operator-facing safety net on the stored telemetry; wire a real webhook/email
+# here if you want Grafana itself to notify. Left as a no-op "default" so
+# provisioning succeeds out of the box.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: quantar-default
+    receivers:
+      - uid: quantar-default-webhook
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          # Replace with a real endpoint (e.g. the backend alert webhook or a
+          # Slack incoming webhook). Provisioning accepts a placeholder URL.
+          url: http://backend:8000/grafana/alert
+          httpMethod: POST

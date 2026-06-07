@@ -1,0 +1,598 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": [
+    "quantar",
+    "fleet",
+    "p25"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "label": "Site",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "quantar-timescaledb"
+        },
+        "definition": "SELECT DISTINCT site FROM telemetry ORDER BY 1",
+        "query": "SELECT DISTINCT site FROM telemetry ORDER BY 1",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": null,
+        "comment": "Use ${site:singlequote} in raw SQL -> 'a','b'; 'All' expands to every option, valid inside IN(...).",
+        "sort": 1,
+        "current": {}
+      }
+    ]
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "",
+  "title": "Quantar Fleet \u2014 Overview",
+  "uid": "quantar-fleet-overview",
+  "version": 1,
+  "weekStart": "",
+  "panels": [
+    {
+      "type": "table",
+      "title": "Site status (online / offline)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quantar-timescaledb"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "online": {
+                  "color": "green",
+                  "index": 0,
+                  "text": "ONLINE"
+                }
+              }
+            },
+            {
+              "type": "value",
+              "options": {
+                "offline": {
+                  "color": "red",
+                  "index": 1,
+                  "text": "OFFLINE"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "state"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "datasource": {
+            "type": "postgres",
+            "uid": "quantar-timescaledb"
+          },
+          "rawSql": "SELECT a.site, CASE WHEN a.active THEN 'offline' ELSE 'online' END AS state, a.ts AS last_change FROM alerts a WHERE a.kind = 'offline' AND a.site IN (${site:singlequote}) ORDER BY a.site"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Active critical alerts",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quantar-timescaledb"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "datasource": {
+            "type": "postgres",
+            "uid": "quantar-timescaledb"
+          },
+          "rawSql": "SELECT count(*)::int AS value FROM alerts WHERE active AND severity = 'critical' AND site IN (${site:singlequote})"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Total active station alarms",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quantar-timescaledb"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "id": 3,
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "datasource": {
+            "type": "postgres",
+            "uid": "quantar-timescaledb"
+          },
+          "rawSql": "SELECT COALESCE(sum(t.alarm_count), 0)::int AS value FROM telemetry t JOIN (SELECT site, max(ts) AS ts FROM telemetry WHERE site IN (${site:singlequote}) GROUP BY site) last ON last.site = t.site AND last.ts = t.ts"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Heatsink temperature (\u00b0C)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quantar-timescaledb"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "id": 4,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 75
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "postgres",
+            "uid": "quantar-timescaledb"
+          },
+          "rawSql": "SELECT ts AS time, site AS metric, heatsink_c AS value FROM telemetry WHERE $__timeFilter(ts) AND heatsink_c IS NOT NULL AND site IN (${site:singlequote}) ORDER BY ts"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Voltage rails (V)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quantar-timescaledb"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 5,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "volt",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "postgres",
+            "uid": "quantar-timescaledb"
+          },
+          "rawSql": "SELECT ts AS time, site || ' v28' AS metric, v28 AS value FROM telemetry WHERE $__timeFilter(ts) AND v28 IS NOT NULL AND site IN (${site:singlequote}) UNION ALL SELECT ts AS time, site || ' v14' AS metric, v14 AS value FROM telemetry WHERE $__timeFilter(ts) AND v14 IS NOT NULL AND site IN (${site:singlequote}) UNION ALL SELECT ts AS time, site || ' batt' AS metric, batt_v AS value FROM telemetry WHERE $__timeFilter(ts) AND batt_v IS NOT NULL AND site IN (${site:singlequote}) ORDER BY time"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Receiver RSSI (dBm)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quantar-timescaledb"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "id": 6,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "postgres",
+            "uid": "quantar-timescaledb"
+          },
+          "rawSql": "SELECT ts AS time, site AS metric, rssi_dbm AS value FROM telemetry WHERE $__timeFilter(ts) AND rssi_dbm IS NOT NULL AND site IN (${site:singlequote}) ORDER BY ts"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "TX forward power (W)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quantar-timescaledb"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "id": 7,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "postgres",
+            "uid": "quantar-timescaledb"
+          },
+          "rawSql": "SELECT ts AS time, site AS metric, tx_power_w AS value FROM telemetry WHERE $__timeFilter(ts) AND tx_power_w IS NOT NULL AND site IN (${site:singlequote}) ORDER BY ts"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Active alarm count",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quantar-timescaledb"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "id": 8,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 40,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "postgres",
+            "uid": "quantar-timescaledb"
+          },
+          "rawSql": "SELECT ts AS time, site AS metric, alarm_count AS value FROM telemetry WHERE $__timeFilter(ts) AND alarm_count IS NOT NULL AND site IN (${site:singlequote}) ORDER BY ts"
+        }
+      ]
+    },
+    {
+      "type": "state-timeline",
+      "title": "In-use (repeating) timeline",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quantar-timescaledb"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "id": 9,
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "idle",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            },
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "in use",
+                  "color": "blue",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "alignValue": "left",
+        "rowHeight": 0.9,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "datasource": {
+            "type": "postgres",
+            "uid": "quantar-timescaledb"
+          },
+          "rawSql": "SELECT ts AS time, site AS metric, (in_use)::int AS value FROM telemetry WHERE $__timeFilter(ts) AND in_use IS NOT NULL AND site IN (${site:singlequote}) ORDER BY ts"
+        }
+      ]
+    }
+  ]
+}

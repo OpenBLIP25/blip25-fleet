@@ -1,0 +1,26 @@
+# Grafana provisioned datasource — TimescaleDB (PostgreSQL).
+# Connects as the READ-ONLY grafana role created by timescaledb/init.sql.
+# Credentials come from the Grafana container env (set in docker-compose from
+# .env): GRAFANA_DB_USER / GRAFANA_DB_PASSWORD / POSTGRES_DB.
+apiVersion: 1
+
+datasources:
+  - name: TimescaleDB
+    uid: quantar-timescaledb
+    type: postgres
+    access: proxy
+    # Internal compose DNS name + port.
+    url: timescaledb:5432
+    user: ${GRAFANA_DB_USER}
+    secureJsonData:
+      password: ${GRAFANA_DB_PASSWORD}
+    jsonData:
+      database: ${POSTGRES_DB}
+      sslmode: disable          # intra-compose network; not exposed to LAN
+      postgresVersion: 1600
+      timescaledb: true
+      maxOpenConns: 8
+      maxIdleConns: 4
+      connMaxLifetime: 14400
+    isDefault: true
+    editable: false

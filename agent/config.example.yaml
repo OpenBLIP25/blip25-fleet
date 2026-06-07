@@ -1,0 +1,49 @@
+# quantar-agent example config.
+# Copy to /etc/quantar-agent/config.yaml and edit. Secrets (cert key paths point
+# to files) belong on disk with 0600; never commit real keys.
+#
+# Every key here can be overridden by an env var: QUANTAR_<KEY> (top level) or
+# QUANTAR_MQTT_<KEY> / QUANTAR_API_<KEY> for the nested sections.
+
+site: oviedo                 # lowercase slug [a-z0-9-]+ ; one site == one Pi == one Quantar
+serial_port: /dev/ttyUSB0
+serial_baud: 9600
+serial_cmd_timeout_s: 3.0
+
+# verbs.yaml location. Null -> the packaged default (fleet/catalog/verbs.yaml).
+verbs_path: /etc/quantar-agent/verbs.yaml
+
+poll_interval_s: 15.0        # telemetry cadence (SPEC: 10-30 s)
+cmd_ttl_s: 30                # reject commands older than this many seconds (past)
+clock_skew_s: 5.0            # reject commands dated more than this far in the FUTURE
+
+# Deferred-reset recovery (SPEC §5). stable_gap is the "answer twice ~3s apart"
+# interval; reset_grace extends the offline-alert suppression past the reboot.
+reset_stable_gap_s: 3.0
+reset_poll_interval_s: 1.0
+reset_grace_s: 10.0
+
+nonce_lru_size: 4096
+
+mock: false                  # true -> in-memory fake Quantar + NullTransport MQTT
+mock_deferred_reset_s: 0.1   # fast deferred reset when running --mock
+
+mqtt:
+  host: hub.example.net
+  port: 8883
+  tls: true
+  ca_cert: /etc/quantar-agent/certs/ca.crt
+  client_cert: /etc/quantar-agent/certs/quantar-agent-oviedo.crt
+  client_key: /etc/quantar-agent/certs/quantar-agent-oviedo.key
+  client_id: null            # null -> quantar-agent-<site>
+  keepalive_s: 30
+  reconnect_min_s: 1.0
+  reconnect_max_s: 60.0
+
+api:
+  # OPT-IN and disabled by default. The debug API is unauthenticated, so even
+  # when enabled it serves READ-ONLY verbs only (status/rssi/alarms) and binds
+  # 127.0.0.1 ONLY. Set enabled: true deliberately if you need it.
+  enabled: false
+  host: 127.0.0.1            # localhost ONLY — never bind a routable address
+  port: 8088

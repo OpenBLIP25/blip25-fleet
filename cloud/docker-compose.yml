@@ -1,0 +1,230 @@
+# Quantar Fleet — Proxmox hub stack.
+#
+#   Mosquitto (mTLS) ─┬─▶ backend (FastAPI: ingest → Timescale, rules → alerts,
+#                     │                authz + append-only audit)
+#                     └─▶ (site agents dial in over :8883, HA bridge pulls alerts)
+#   TimescaleDB  ◀── backend writes telemetry/events/alerts/audit
+#   Grafana      ◀── reads Timescale (provisioned datasource + dashboards + alerts)
+#
+# Bring up:  cp .env.example .env && $EDITOR .env
+#            ./mosquitto/certs/gen-certs.sh <site> [<site> ...]
+#            docker compose up -d
+#
+# Secrets come from .env (never committed). Nothing here opens a serial port;
+# the radios live behind the site Pi agents, which dial IN to :8883.
+
+name: quantar-fleet
+
+services:
+  # -------------------------------------------------------------------------
+  # MQTT broker — mutual-TLS only. CN of the client cert becomes the MQTT
+  # username (use_identity_as_username), which the ACL keys off of.
+  # -------------------------------------------------------------------------
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: quantar-mosquitto
+    restart: unless-stopped
+    ports:
+      # Only the mTLS listener is published. The plain :1883 listener (if any)
+      # is bound to loopback inside the container and never mapped out.
+      - "${MQTT_TLS_HOST_PORT:-8883}:8883"
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl/acl.conf:/mosquitto/config/acl.conf:ro
+      - ./mosquitto/certs:/mosquitto/certs:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    healthcheck:
+      # Probe the TLS listener with the broker's own client identity. Exit 0
+      # on a successful (auth'd) publish.
+      test:
+        - "CMD-SHELL"
+        - >-
+          mosquitto_pub -h localhost -p 8883
+          --cafile /mosquitto/certs/ca.crt
+          --cert /mosquitto/certs/quantar-backend.crt
+          --key /mosquitto/certs/quantar-backend.key
+          -t 'quantar/_health/cmd' -m 'ping' -q 1 || exit 1
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    networks:
+      - fleet
+
+  # -------------------------------------------------------------------------
+  # TimescaleDB — telemetry/events/alerts hypertables + append-only audit.
+  # init.sql runs once on first init (empty data volume). It creates the
+  # least-privilege app + grafana roles.
+  # -------------------------------------------------------------------------
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: quantar-timescaledb
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-quantar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: ${POSTGRES_DB:-quantar}
+      # Passed through to init.sql via psql -v so the script can create the
+      # least-privilege roles without hardcoding secrets.
+      APP_DB_USER: ${APP_DB_USER:-quantar_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD must be set}
+      GRAFANA_DB_USER: ${GRAFANA_DB_USER:-quantar_grafana}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?GRAFANA_DB_PASSWORD must be set}
+    ports:
+      # Loopback only — Postgres is never exposed to the LAN. Grafana/backend
+      # reach it over the internal compose network.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - timescale_data:/var/lib/postgresql/data
+      # init scripts run in lexical order, only on an empty data dir.
+      - ./timescaledb/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-quantar} -d ${POSTGRES_DB:-quantar}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - fleet
+
+  # -------------------------------------------------------------------------
+  # Backend (owned by another component — referenced here as a build context).
+  # Connects to Mosquitto over TLS with CN=quantar-backend, and to Timescale
+  # as the least-privilege APP_DB_USER.
+  # -------------------------------------------------------------------------
+  backend:
+    # Prebuilt image published by CI to GHCR. `docker compose pull` fetches it;
+    # `docker compose build` rebuilds locally from ./backend (fallback / dev).
+    image: ghcr.io/openblip25/blip25-fleet-backend:${IMAGE_TAG:-latest}
+    build:
+      context: ./backend
+    container_name: quantar-backend
+    restart: unless-stopped
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    # All backend settings use the QF_ prefix (see backend/app/config.py).
+    environment:
+      # Database — connect as the least-privilege app role (NOT the superuser).
+      # asyncpg DSN consumed by app/db.py.
+      QF_DB_DSN: >-
+        postgresql://${APP_DB_USER:-quantar_app}:${APP_DB_PASSWORD}@timescaledb:5432/${POSTGRES_DB:-quantar}
+      # Standard libpq vars too, so `psql`/tools inside the container just work.
+      PGHOST: timescaledb
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-quantar}
+      PGUSER: ${APP_DB_USER:-quantar_app}
+      PGPASSWORD: ${APP_DB_PASSWORD}
+      # MQTT over TLS with the backend's own client cert (CN=quantar-backend).
+      QF_MQTT_HOST: mosquitto
+      QF_MQTT_PORT: "8883"
+      QF_MQTT_TLS_ENABLE: "true"
+      QF_MQTT_CA_CERT: /certs/ca.crt
+      QF_MQTT_CLIENT_CERT: /certs/quantar-backend.crt
+      QF_MQTT_CLIENT_KEY: /certs/quantar-backend.key
+      QF_MQTT_CLIENT_ID: quantar-backend
+      # Verb allowlist (mounted read-only from the repo).
+      QF_VERBS_PATH: /catalog/verbs.yaml
+      # Slack request verification + the service token the Slack app presents.
+      QF_SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      # Generic programmatic token -> pinned to api_service_actor (cannot impersonate).
+      QF_API_SERVICE_TOKEN: ${BACKEND_SERVICE_TOKEN:-}
+      QF_API_SERVICE_ACTOR: ${API_SERVICE_ACTOR:-api:service}
+      # Trusted Slack relay token (MAY assert slack:<user> actors). Protect it.
+      QF_SLACK_RELAY_TOKEN: ${SLACK_RELAY_TOKEN:-}
+      # HTTP bind (consumed by the backend's own entrypoint / Dockerfile CMD).
+      BACKEND_PORT: ${BACKEND_PORT:-8000}
+    ports:
+      - "${BACKEND_HOST_PORT:-8000}:${BACKEND_PORT:-8000}"
+    volumes:
+      # Backend gets read-only access to the broker certs and the verb catalog.
+      - ./mosquitto/certs:/certs:ro
+      - ../catalog/verbs.yaml:/catalog/verbs.yaml:ro
+    healthcheck:
+      # TCP-listen probe (no dependency on curl being in the image, nor on a
+      # specific health route). The backend listens on BACKEND_PORT once up.
+      test:
+        - "CMD-SHELL"
+        - >-
+          python3 -c "import socket,os,sys;
+          s=socket.socket();
+          s.settimeout(3);
+          sys.exit(s.connect_ex(('127.0.0.1', int(os.environ.get('BACKEND_PORT','8000')))))"
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 25s
+    networks:
+      - fleet
+
+  # -------------------------------------------------------------------------
+  # Grafana — provisioned datasource + dashboards + alerting. Reads Timescale
+  # as a read-only role.
+  # -------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:latest
+    container_name: quantar-grafana
+    restart: unless-stopped
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD must be set}
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # Consumed by the provisioned datasource (timescaledb.yaml) via env subst.
+      GRAFANA_DB_USER: ${GRAFANA_DB_USER:-quantar_grafana}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-quantar}
+    ports:
+      - "${GRAFANA_HOST_PORT:-3000}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    networks:
+      - fleet
+
+  # -------------------------------------------------------------------------
+  # Slack Bolt app (Socket Mode). Owned by the slack component; left commented
+  # because it needs Slack tokens to be useful and is not required to bring the
+  # hub up. Uncomment after populating SLACK_* in .env and ../slack exists.
+  # -------------------------------------------------------------------------
+  # slack:
+  #   image: ghcr.io/openblip25/blip25-fleet-slack:${IMAGE_TAG:-latest}
+  #   build:
+  #     context: ../slack
+  #   container_name: quantar-slack
+  #   restart: unless-stopped
+  #   depends_on:
+  #     backend:
+  #       condition: service_healthy
+  #   environment:
+  #     SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET}
+  #     SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN}
+  #     SLACK_APP_TOKEN: ${SLACK_APP_TOKEN}
+  #     BACKEND_URL: http://backend:${BACKEND_PORT:-8000}
+  #     VERBS_FILE: /catalog/verbs.yaml
+  #   volumes:
+  #     - ../catalog/verbs.yaml:/catalog/verbs.yaml:ro
+  #   networks:
+  #     - fleet
+
+networks:
+  fleet:
+    driver: bridge
+
+volumes:
+  mosquitto_data:
+  mosquitto_log:
+  timescale_data:
+  grafana_data:

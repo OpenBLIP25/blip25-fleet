@@ -1,0 +1,3398 @@
+# Quantar Fleet — authoritative command / telemetry catalog (machine-readable)
+#
+# Deliverable #5. This is the merged, safety-tagged catalog of every Quantar
+# ASCII service command extracted for the fleet project. The flat `commands`
+# list is sorted by `klass` then `id`. The human-readable companion is
+# ../CATALOG.md. The runtime verb allowlist is verbs.yaml (a strict subset of
+# these commands, cross-referenced here via `fleet_verb`).
+
+version: 1
+
+generated_note: >
+  Extracted from the WinRSS R14.13.00 decompile (AsciiCmdsRulesTable.java,
+  command table at rss_src/.../AsciiCmdsRulesTable.java:323) by a fan-out of
+  parallel readers that sliced the protocol by function (identity/version GETs,
+  telemetry/metering, RF/transmit, station-control/reset, alignment/squelch/
+  reference, codeplug/firmware/config writes) and cross-checked send strings and
+  IDs against reversing/quantar_ascii_commands.md and the WinRSS service GUI
+  screens. Risky classifications were then re-checked by an adversarial
+  verification pass (the `verdicts` set); where a verdict disagreed, its
+  correction was applied and reconciled with keys_tx/off_air/persists and noted
+  in `notes`. Two firmware-grammar commands (SET RPTR ON/OFF) are NOT in the
+  WinRSS table; they are marked id "(fw)" and were bench-verified.
+
+classes:
+  read-only:     "Pure read or CLI/mode navigation. No station-state change, no EEPROM write, no TX key, no reset. Safe to poll on a timer."
+  metering:      "Commands the DSP to take a measurement or opens a realtime RAP telemetry session. Loads the DSP but does not key TX, change config, or reset. Streaming meters MUST be STOPped; readings are radio-coupled."
+  config:        "Persistent or volatile non-RF settings write (network/clock/identity, fan, wireline squelch/test pattern, session echo). No TX key, no reset. Bench/operator only; not a fleet verb."
+  rf-affecting:  "Keys the TX or alters live RF emission (power, frequency, reference source, repeat/access path) WITHOUT a reset. HIGH RISK. Operator role + single confirm."
+  reset-causing: "Takes the station off-air via reset / disable / reboot / codeplug-firmware commit. HIGHEST RISK. Admin role + double-confirm + deferred-reset recovery."
+  alignment:     "Calibration/alignment of TX deviation, reference oscillator, squelch, wireline, RSSI, power. Many KEY THE TX and/or write EEPROM. NEVER exposed as a fleet verb; bench-only with a tech present."
+
+commands:
+
+  # ============================== read-only ==============================
+  - id: "20209"
+    send: "GET STN SYS"
+    response: "STN SYS = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads station system type identifier."
+    notes: "Pure identity read. Cur==Next prompt, no side effects."
+    fleet_verb: null
+
+  - id: "20210"
+    send: "GET FP VER"
+    response: "FP VER = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads front-panel firmware version."
+    notes: null
+    fleet_verb: null
+
+  - id: "20218"
+    send: "GET CHN MAX"
+    response: " CHN MAX = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads maximum number of channels supported by the codeplug."
+    notes: "Inventory read; static value."
+    fleet_verb: null
+
+  - id: "21002"
+    send: "DOCSS"
+    response: ""
+    prompt: "]-O"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Enter CSS (Customer Service Software) mode from ]-O; CLI context only."
+    notes: "Mode-entry verb. Required before SET ADDR NETMASK/GATEWAY and SET BOX NUM."
+    fleet_verb: null
+
+  - id: "21003"
+    send: "EXIT"
+    response: ""
+    prompt: "CSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Leave CSS mode back to root ]-O."
+    notes: "Mode-exit verb (CSS->]-O)."
+    fleet_verb: null
+
+  - id: "21006"
+    send: "DORSS"
+    response: ""
+    prompt: "]-O"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Enter RSS service mode from root prompt ]-O; CLI context only, no station state change."
+    notes: "Mode-entry verb. Prerequisite for all RSS-mode commands. Idempotent re: hardware."
+    fleet_verb: null
+
+  - id: "21007"
+    send: "EXIT"
+    response: ""
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Leave RSS mode back to root ]-O."
+    notes: "Mode-exit verb (RSS->]-O)."
+    fleet_verb: null
+
+  - id: "21008"
+    send: "DORAP"
+    response: ""
+    prompt: "]-O"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Enter RAP (Radio Access Port) mode from ]-O; CLI context only."
+    notes: "Mode-entry verb. RAP mode hosts PTT/PA-TEST/metering verbs."
+    fleet_verb: null
+
+  - id: "21009"
+    send: "EXIT"
+    response: ""
+    prompt: "RAP:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Leave RAP mode back to root ]-O."
+    notes: "Mode-exit verb (RAP->]-O)."
+    fleet_verb: null
+
+  - id: "21016"
+    send: "DOLS"
+    response: ""
+    prompt: "]-O"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Enter LS (loader/system) mode from ]-O; CLI context only."
+    notes: "Mode-entry verb. LS mode is loader/firmware-version-profile context."
+    fleet_verb: null
+
+  - id: "21017"
+    send: "EXIT"
+    response: ""
+    prompt: "LS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Leave LS mode back to root ]-O."
+    notes: "Mode-exit verb (LS->]-O)."
+    fleet_verb: null
+
+  - id: "21020"
+    send: "GET ADDR IP"
+    response: "IP ADDR = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the station IP address."
+    notes: "Duplicate-function pair with 21508 (leading-space variant); both read-only."
+    fleet_verb: null
+
+  - id: "21021"
+    send: "GET ADDR PHYS"
+    response: "PHYS ADDR = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the physical (MAC) address."
+    notes: "Duplicate-function pair with 21509 (leading-space variant); both read-only."
+    fleet_verb: null
+
+  - id: "21025"
+    send: " GET ADDR NETMASK"
+    response: "SUBNET MASK = [%s]"
+    prompt: "CSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the subnet mask."
+    notes: "CSS mode."
+    fleet_verb: null
+
+  - id: "21026"
+    send: " GET ADDR GATEWAY"
+    response: "DEF GATEWAY = [%s]"
+    prompt: "CSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the default gateway."
+    notes: "CSS mode."
+    fleet_verb: null
+
+  - id: "21029"
+    send: "GET BOX NUM"
+    response: "BOX NUMBER = [%s]"
+    prompt: "CSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the box number (chassis/logical-station identifier)."
+    notes: "CSS mode. Read-only; paired SET BOX NUM (21030) is config."
+    fleet_verb: null
+
+  - id: "21033"
+    send: "GET BOX APP"
+    response: "BOX APPLICATION = [%s]"
+    prompt: "]-O"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the box application string (which app image is loaded)."
+    notes: "Issued from root prompt; transitions to CSS: as a side effect of entering CSS, no station state change. Confirms app vs loader mode."
+    fleet_verb: null
+
+  - id: "21150"
+    send: "GET BPN "
+    response: "BPN = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads board/bundle part number (trailing space significant)."
+    notes: "Duplicate-function pair with 21507 (leading-space variant)."
+    fleet_verb: null
+
+  - id: "21151"
+    send: "GET STN NAME "
+    response: "STN NAME = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the configured station name."
+    notes: "Trailing space significant. Used in the agent birth message (station_name)."
+    fleet_verb: null
+
+  - id: "21152"
+    send: "GET STN SN "
+    response: "STN SN  = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the station serial number."
+    notes: "Trailing space significant; response has two spaces before '='."
+    fleet_verb: null
+
+  - id: "21153"
+    send: "GET TIME "
+    response: " TIME = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the station date/time (trailing-space variant)."
+    notes: "Trailing space significant. No-trailing-space variant is 21300."
+    fleet_verb: null
+
+  - id: "21154"
+    send: "GET FW_VER SC "
+    response: " FW_VER SC = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads Station Control firmware version."
+    notes: "Trailing space significant. Used in agent birth message (fw_ver)."
+    fleet_verb: null
+
+  - id: "21155"
+    send: "GET FW_VER EX"
+    response: " FW_VER EX = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads Exciter firmware version."
+    notes: null
+    fleet_verb: null
+
+  - id: "21156"
+    send: "GET FW_VER WL"
+    response: " FW_VER WL = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads Wireline firmware version."
+    notes: null
+    fleet_verb: null
+
+  - id: "21157"
+    send: "GET CP VER"
+    response: " CP VER = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads codeplug version."
+    notes: null
+    fleet_verb: null
+
+  - id: "21158"
+    send: "ALARM RD"
+    response: " [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the station's internal alarm / status-report bitmap (latched internal faults)."
+    notes: "Does NOT clear alarms (ALARM CLEAR is config, not catalogued here). Pair with ALARM_EXT RD for full fault picture. Backs the fleet `alarms` verb."
+    fleet_verb: alarms
+
+  - id: "21159"
+    send: " ALARM_EXT RD"
+    response: " [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the station's EXTERNAL alarm / status-report bitmap (external/auxiliary input faults)."
+    notes: "Clearing is via ALARM_EXT CLEAR (config). Safe to poll."
+    fleet_verb: null
+
+  - id: "21162"
+    send: "GET HW_VER "
+    response: "HW_VER = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads hardware version string."
+    notes: "Trailing space significant."
+    fleet_verb: null
+
+  - id: "21163"
+    send: "ALARM RD [%s]"
+    response: " [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "report index/page"
+    effect: "Legacy/indexed internal status report read; [%s] selects a specific report index/page."
+    notes: "Read-only legacy variant (ASCII_GET_INTERNAL_STATUS_REPORT_LEGACY_KEY)."
+    fleet_verb: null
+
+  - id: "21282"
+    send: "GET WL PORT_STAT"
+    response: " WL_PORT_STAT = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the wireline (V.24/modem) daughter-card port status."
+    notes: "Useful for monitoring the wireline link in remote-link deployments."
+    fleet_verb: null
+
+  - id: "21283"
+    send: "GET PS RATED_PWR"
+    response: " PS_RATED_PWR = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the power supply rated power configuration value."
+    notes: "Static inventory/config read. Pollable but rarely changes."
+    fleet_verb: null
+
+  - id: "21284"
+    send: "GET PS BATT_TYPE"
+    response: " PS_BATT_TYPE = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the configured battery type for the power supply / battery backup."
+    notes: "Static config read. A duplicate of the same send string exists at id 21403; both are pure reads."
+    fleet_verb: null
+
+  - id: "21300"
+    send: "GET TIME"
+    response: " TIME = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the station date/time."
+    notes: "No-trailing-space variant of 21153."
+    fleet_verb: null
+
+  - id: "21353"
+    send: " GET PA ON"
+    response: "PA ON = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads whether the power amplifier is enabled/on."
+    notes: "Pure read of PA enable state; does NOT turn the PA on/off. Provides telemetry station.pa_on and is the set_power readback."
+    fleet_verb: null
+
+  - id: "21400"
+    send: " GET PS EQUAL"
+    response: "PS EQUAL = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the battery equalization (charge equalize) state of the power supply."
+    notes: "SET PS EQUAL ON/OFF (21401/21402) are config and not catalogued here."
+    fleet_verb: null
+
+  - id: "21500"
+    send: " RD CP [%s] [%s]"
+    response: "[%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "startAddr endAddr"
+    effect: "Read a codeplug byte range; returns S-record/data block."
+    notes: "Read-only codeplug fetch. Safe but heavy; used to back up the codeplug. No state change."
+    fleet_verb: null
+
+  - id: "21501"
+    send: " RD WC [%s] [%s]"
+    response: "[%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "startAddr endAddr"
+    effect: "Read a wireline-codeplug byte range; returns data block."
+    notes: "Read-only WC fetch (ASCII_WC_READ)."
+    fleet_verb: null
+
+  - id: "21502"
+    send: " GET CP SIZE"
+    response: "CP SIZE = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads codeplug size in bytes."
+    notes: "Inventory/sizing read used before RD/WR CP; the GET itself does not transfer or modify the codeplug."
+    fleet_verb: null
+
+  - id: "21503"
+    send: " GET MCS SIZE"
+    response: "MCS SIZE = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads MCS (memory/configuration store) size in bytes."
+    notes: "Bounds RD MCS transfers."
+    fleet_verb: null
+
+  - id: "21504"
+    send: " GET WC SIZE"
+    response: "WC SIZE = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads wireline-codeplug (WC) image size in bytes."
+    notes: "Bounds RD WC / WR WC transfers."
+    fleet_verb: null
+
+  - id: "21505"
+    send: " GET FW_VER BOOT.O"
+    response: "FW_VER = [%s] TIMESTAMP = [%s] [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads primary bootloader firmware version and timestamp."
+    notes: null
+    fleet_verb: null
+
+  - id: "21506"
+    send: " GET FW_VER BOOT2.O"
+    response: "FW_VER = [%s] TIMESTAMP = [%s] [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads secondary bootloader firmware version and timestamp."
+    notes: null
+    fleet_verb: null
+
+  - id: "21507"
+    send: " GET BPN"
+    response: "BPN = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads board/bundle part number (leading-space variant)."
+    notes: "Duplicate-function variant of 21150 with leading space and no trailing space."
+    fleet_verb: null
+
+  - id: "21508"
+    send: " GET ADDR IP"
+    response: "IP ADDR = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the station IP address (leading-space / codeplug-read variant)."
+    notes: "Duplicate-function variant of 21020."
+    fleet_verb: null
+
+  - id: "21509"
+    send: " GET ADDR PHYS"
+    response: "PHYS ADDR = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the physical (MAC) address (leading-space variant)."
+    notes: "Duplicate-function variant of 21021."
+    fleet_verb: null
+
+  - id: "21510"
+    send: " GET CP ISV"
+    response: "CP ISV = [%s] [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads codeplug ISV (image/version stamp) — date and time."
+    notes: "Header readback (ASCII_GET_CP_ISV); two capture fields."
+    fleet_verb: null
+
+  - id: "21522"
+    send: " RD MCS [%s] [%s]"
+    response: "[%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "startAddr endAddr"
+    effect: "Read an MCS byte range; returns data block."
+    notes: "Read-only MCS fetch (ASCII_MCS_READ)."
+    fleet_verb: null
+
+  - id: "21565"
+    send: "GET PA TEST"
+    response: "PA TEST = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads back PA test mode state. Pure status read; does not key or change anything."
+    notes: "The only safely pollable command in the RF slice. Useful as a guard read to detect a station left in PA test mode."
+    fleet_verb: null
+
+  - id: "21610"
+    send: " AL PEND RD"
+    response: "PEND = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the pending (reference netting / warp) value."
+    notes: "Pure read; shares the QuantarRefOscillatorFreq screen with KEYUP — bench context."
+    fleet_verb: null
+
+  - id: "21612"
+    send: " AL PEND STATUS"
+    response: "PEND [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads pending-alignment status."
+    notes: "Status read; pure read."
+    fleet_verb: null
+
+  - id: "21623"
+    send: " AL UHSO RD"
+    response: "UHSO = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the high-stability oscillator (UHSO) warp value."
+    notes: "Pure read of the UHSO calibration value."
+    fleet_verb: null
+
+  - id: "21630"
+    send: " GET ADDR ISV"
+    response: "ISV MULTICAST ADDR = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the ISV (inter-station voice) multicast address."
+    notes: null
+    fleet_verb: null
+
+  - id: "21631"
+    send: " GET ADDR SCM"
+    response: "STN CTRL MULTICAST ADDR = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the station-control multicast address."
+    notes: null
+    fleet_verb: null
+
+  - id: "21700"
+    send: " GET MGR1 IP"
+    response: "IP MGR1 = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the primary site/network-manager IP address."
+    notes: null
+    fleet_verb: null
+
+  - id: "21701"
+    send: " GET MGR2 IP"
+    response: "IP MGR2 = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the secondary site/network-manager IP address."
+    notes: null
+    fleet_verb: null
+
+  - id: "21750"
+    send: " AL TXDEV RD"
+    response: "TXDEV = [%s] [%s] [%s] [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the four TX deviation-balance calibration values."
+    notes: "Pure read; shares the QuantarTxDeviation screen with keyup/save controls."
+    fleet_verb: null
+
+  - id: "21801"
+    send: " AL REFMOD RD"
+    response: "REFMOD = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the current reference-modulation compensation value."
+    notes: "Pure read; shares QuantarRefModCompensation screen with DEKEY/SAVE."
+    fleet_verb: null
+
+  - id: "21850"
+    send: " GET ASTRO_TONE"
+    response: "ASTRO_TONE = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the current ASTRO test-tone selection."
+    notes: "Pure read; safe to poll."
+    fleet_verb: null
+
+  - id: "21853"
+    send: " GET V52"
+    response: "V52 = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the V.52 wireline test-pattern enable state."
+    notes: "Pure read; safe to poll."
+    fleet_verb: null
+
+  - id: "21902"
+    send: " GET FW_VER SC.O"
+    response: "FW_VER = [%s] TIMESTAMP = [%s] [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads Station Control firmware version with build timestamp."
+    notes: "The .O object-image variant adds a build timestamp."
+    fleet_verb: null
+
+  - id: "21903"
+    send: " GET FW_VER WL.O"
+    response: "FW_VER = [%s] TIMESTAMP = [%s] [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads Wireline firmware version with build timestamp."
+    notes: null
+    fleet_verb: null
+
+  - id: "21950"
+    send: " GET STATE PASS"
+    response: "STATE PASS = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the station password/protection state."
+    notes: "Read-only status of password gating; does not set or clear the password."
+    fleet_verb: null
+
+  - id: "22000"
+    send: " GET REF_CAL"
+    response: "REF_CAL = [%s]"
+    prompt: "CSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the reference-oscillator calibration (warp) value."
+    notes: "CSS-mode read of the reference warp value. Safe to poll."
+    fleet_verb: null
+
+  - id: "22001"
+    send: " AL SQ RD"
+    response: "SQ = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads current receiver squelch threshold value (0-127)."
+    notes: "RSS-mode read. NOTE: ID 22001 is reused in CSS mode as 'SET REF_CAL [%s]' (rf-affecting); disambiguated by prompt."
+    fleet_verb: null
+
+  - id: "22004"
+    send: " GET WL SQL"
+    response: "WL SQL = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the wireline squelch mode (NORMAL/CSQ)."
+    notes: "Pure read of wireline squelch mode; safe to poll."
+    fleet_verb: null
+
+  - id: "22050"
+    send: " GET FW_VER [%s]"
+    response: "FW_VER = [%s] TIMESTAMP = [%s] [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "module name (e.g. SC, EX, WL, BOOT.O)"
+    effect: "Generic read of any named firmware module version and timestamp."
+    notes: "Read-only regardless of module argument."
+    fleet_verb: null
+
+  - id: "22053"
+    send: " GET OC_VER [%s]"
+    response: "FW_VER = [%s] TIMESTAMP = [%s] [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index/name"
+    effect: "Reads an Operational Code (OC) module firmware version and timestamp."
+    notes: null
+    fleet_verb: null
+
+  - id: "22060"
+    send: "AL RXWL C1 RD 1KHZ"
+    response: "1KHZ = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads RX wireline line-1 1 kHz gain calibration value."
+    notes: "RX-side wireline audio cal read. Pure read."
+    fleet_verb: null
+
+  - id: "22061"
+    send: "AL RXWL C2 RD 1KHZ"
+    response: "1KHZ = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads RX wireline line-2 1 kHz gain calibration value."
+    notes: "RX-side read; pure read."
+    fleet_verb: null
+
+  - id: "22062"
+    send: "AL RXWL C1 RD LB"
+    response: "LB = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads RX wireline line-1 low-boost cal value."
+    notes: "RX-side read; pure read."
+    fleet_verb: null
+
+  - id: "22063"
+    send: "AL RXWL C1 RD HB"
+    response: "HB = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads RX wireline line-1 high-boost cal value."
+    notes: "RX-side read; pure read."
+    fleet_verb: null
+
+  - id: "22064"
+    send: "AL RXWL C1 RD HBF"
+    response: "HBF = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads RX wireline line-1 high-boost-frequency cal value."
+    notes: "RX-side read; pure read."
+    fleet_verb: null
+
+  - id: "22065"
+    send: "AL RXWL C1 RD ST"
+    response: "ST = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads RX wireline line-1 status/setting cal value."
+    notes: "RX-side read; pure read."
+    fleet_verb: null
+
+  - id: "22079"
+    send: "AL RXWL C1 RD AT"
+    response: "AT = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads RX wireline line-1 attenuation cal value."
+    notes: "RX-side read; pure read."
+    fleet_verb: null
+
+  - id: "22120"
+    send: "AL LTO RD"
+    response: "LTO = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the line transmit offset / launch-time-offset (LTO) calibration value."
+    notes: "Wireline/simulcast level cal read. Pure read; no TX."
+    fleet_verb: null
+
+  - id: "22201"
+    send: "AL TXWL RD_REF C1 5"
+    response: "C1 = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the TX wireline reference value for line C1 at the 5-level point."
+    notes: "Pure read; shares QuantarTXWireline screen with KEYUP/DEKEY."
+    fleet_verb: null
+
+  - id: "22202"
+    send: "AL TXWL RD_REF C2 5"
+    response: "C2 = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the TX wireline reference value for line C2 at the 5-level point."
+    notes: "Pure read of TX wireline line-2 reference."
+    fleet_verb: null
+
+  - id: "22250"
+    send: " GET STATION_STATUS 4"
+    response: "[%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Primary station health/enable readout. Full station status string (enable/disable state, repeater bit, hardware faults)."
+    notes: "GROUND TRUTH primary health/enable readout (QuantarStatusPanel cmd 27). Decoded by the agent into station.enabled (char[17]) and station.repeater (char[18] bit 0x1). Backs the fleet `status` verb and is the readback for repeater_on/off and station_disable."
+    fleet_verb: status
+
+  - id: "22253"
+    send: " GET STATION_STATUS 3"
+    response: "[%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Secondary/legacy station status report (status level 3)."
+    notes: "Complementary/legacy view; prefer STATION_STATUS 4 as the canonical health poll."
+    fleet_verb: null
+
+  - id: "22350"
+    send: "GET OC NUM"
+    response: "OC NUM = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads the number of Operational Code (OC) modules present."
+    notes: "Inventory enumeration anchor for the per-OC GET family."
+    fleet_verb: null
+
+  - id: "22351"
+    send: "GET OC [%s] SW VER"
+    response: " OC [%s] SW VER = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index"
+    effect: "Reads software version of a specific OC (legacy form)."
+    notes: null
+    fleet_verb: null
+
+  - id: "22352"
+    send: "GET OC [%s] SW PART"
+    response: "OC [%s] SW PART = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index"
+    effect: "Reads software part number of a specific OC (legacy form)."
+    notes: null
+    fleet_verb: null
+
+  - id: "22353"
+    send: "GET OC [%s] SW VER OC"
+    response: "OC [%s] SW VER OC = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index"
+    effect: "Reads OC software version (new/OC-image form)."
+    notes: null
+    fleet_verb: null
+
+  - id: "22354"
+    send: "GET OC [%s] SW PART OC"
+    response: "OC [%s] SW PART OC = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index"
+    effect: "Reads OC software part number (new/OC-image form)."
+    notes: null
+    fleet_verb: null
+
+  - id: "22355"
+    send: "GET OC [%s] SW VER B1"
+    response: "OC [%s] SW VER B1 = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index"
+    effect: "Reads OC bank-1 software version."
+    notes: null
+    fleet_verb: null
+
+  - id: "22356"
+    send: "GET OC [%s] SW VER B2"
+    response: "OC [%s] SW VER B2 = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index"
+    effect: "Reads OC bank-2 software version."
+    notes: null
+    fleet_verb: null
+
+  - id: "22357"
+    send: "GET OC [%s] SW PART B1"
+    response: "OC [%s] SW PART B1 = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index"
+    effect: "Reads OC bank-1 software part number."
+    notes: null
+    fleet_verb: null
+
+  - id: "22358"
+    send: "GET OC [%s] SW PART B2"
+    response: "OC [%s] SW PART B2 = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index"
+    effect: "Reads OC bank-2 software part number."
+    notes: null
+    fleet_verb: null
+
+  - id: "22359"
+    send: "GET OC [%s] WL [%s] SW VER WL"
+    response: "OC [%s] WL [%s] SW VER = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index, WL index"
+    effect: "Reads wireline software version for an OC's WL channel (new form)."
+    notes: null
+    fleet_verb: null
+
+  - id: "22360"
+    send: "GET OC [%s] WL [%s] SW VER"
+    response: "OC [%s] WL [%s] SW VER = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index, WL index"
+    effect: "Reads wireline software version for an OC's WL channel (legacy form)."
+    notes: null
+    fleet_verb: null
+
+  - id: "22361"
+    send: "GET OC [%s] WL [%s] SW PART WL"
+    response: "OC [%s] WL [%s] SW PART = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index, WL index"
+    effect: "Reads wireline software part number for an OC's WL channel (new form)."
+    notes: null
+    fleet_verb: null
+
+  - id: "22362"
+    send: "GET OC [%s] WL [%s] SW PART"
+    response: "OC [%s] WL [%s] SW PART = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index, WL index"
+    effect: "Reads wireline software part number for an OC's WL channel (legacy form)."
+    notes: null
+    fleet_verb: null
+
+  - id: "22363"
+    send: "GET OC [%s] WL [%s] SW VER WB"
+    response: "OC [%s] WL [%s] SW VER = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index, WL index"
+    effect: "Reads wireline software version for an OC's WL channel (WB form)."
+    notes: null
+    fleet_verb: null
+
+  - id: "22364"
+    send: "GET OC [%s] WL [%s] SW PART WB"
+    response: "OC [%s] WL [%s] SW PART = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "OC index, WL index"
+    effect: "Reads wireline software part number for an OC's WL channel (WB form)."
+    notes: null
+    fleet_verb: null
+
+  - id: "22450"
+    send: "GET CM_MODE"
+    response: "CM_MODE = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads comparator/control-mode setting."
+    notes: null
+    fleet_verb: null
+
+  - id: "22451"
+    send: "GET CM_NUM"
+    response: "CM_NUM = [%s]"
+    prompt: "RSS:"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Reads comparator number/identifier."
+    notes: null
+    fleet_verb: null
+
+  - id: "25001"
+    send: "DODEBUG"
+    response: ""
+    prompt: "]-O"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: null
+    effect: "Enter DEBUG> mode from ]-O; CLI context only."
+    notes: "Mode-entry verb. Avoid in fleet automation; exposes raw alert dump (LIST_ALL_ALERTS)."
+    fleet_verb: null
+
+  - id: "25002"
+    send: "EXIT"
+    response: ""
+    prompt: "DEBUG>"
+    klass: read-only
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Leave DEBUG mode back to root ]-O."
+    notes: "Mode-exit verb (DEBUG->]-O)."
+    fleet_verb: null
+
+  # ============================== metering ==============================
+  - id: "21200"
+    send: "FPM"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Starts the Front Panel Meter realtime telemetry session in RAP mode. Streams front-panel meter readings until stopped."
+    notes: "MUST be STOPped (21201). Requires RAP: mode (DORAP). Start-once/stop-once. No TX/config/reset."
+    fleet_verb: null
+
+  - id: "21201"
+    send: "STOP"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Stops the FPM front-panel meter realtime session started by FPM (21200)."
+    notes: "Pair to FPM (21200). Generic 'STOP' string; tears down the active RAP realtime session."
+    fleet_verb: null
+
+  - id: "21252"
+    send: "GET DSP BER [%s] [%s] [%s] [%s] [%s]"
+    response: " BER [%s] = [%s] [%s] [%s] [%s]"
+    prompt: "RSS:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "channel/path/sample params"
+    effect: "One-shot DSP Bit Error Rate measurement on the digital (P25/ASTRO) receive path."
+    notes: "RSS-mode read-only metering: loads the DSP for a measurement but writes no config and keys no TX. No STOP required (one-shot). Provides telemetry rf.ber; radio-coupled, needs bench verification of decode. Space out polls."
+    fleet_verb: null
+
+  - id: "21253"
+    send: "GET DSP RSSI [%s] [%s] [%s]"
+    response: " RSSI = [%s] [%s] [%s]"
+    prompt: "RSS:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: true
+    args: "samples, dwell, SHORT/LONG"
+    effect: "One-shot DSP receive signal strength (RSSI) measurement."
+    notes: "RSS-mode read-only metering, no STOP needed. GROUND TRUTH: RSSI via GET DSP is read-only/metering. Backs the fleet `rssi` verb and provides telemetry rf.rssi_dbm; radio-coupled, needs bench verification of dBm decode."
+    fleet_verb: rssi
+
+  - id: "21550"
+    send: "MTR WL_P1"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Starts the Station Control / Wireline streaming meter. Telemetry: SC module ID, station ID, wireline module ID, wireline +/- supply voltages."
+    notes: "MUST be STOPped (21551). RAP: mode only. Radio/hardware-coupled; needs bench verification. Start-once/stop-once."
+    fleet_verb: null
+
+  - id: "21551"
+    send: "STOP"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Stops the WL_P1 (Station Control / Wireline) streaming meter."
+    notes: "Pair to MTR WL_P1 (21550). Generic 'STOP'."
+    fleet_verb: null
+
+  - id: "21552"
+    send: "MTR TX_PA_P1"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Starts the Exciter/PA streaming meter. Telemetry: TX forward/reflected power, VSWR, power-control & VCO steering voltages, 10.2V exciter, 21MHz ref, final PA A/B current, intermediate/driver current, 28V & 14.2V PA voltages, heatsink thermistor voltage, module IDs."
+    notes: "MUST be STOPped (21553). RAP: mode only. CRITICAL: the meter emits NO RF, but FORWARD/REFLECTED power & VSWR only read meaningfully while the station is ALREADY keyed (normal traffic or RC SET PA TEST ON). Provides telemetry rf.tx_power_w and temp.heatsink_c (radio-coupled, bench-verify). Start-once/stop-once, one meter at a time."
+    fleet_verb: null
+
+  - id: "21553"
+    send: "STOP"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Stops the TX_PA_P1 (Exciter/PA) streaming meter."
+    notes: "Pair to MTR TX_PA_P1 (21552). Generic 'STOP'."
+    fleet_verb: null
+
+  - id: "21554"
+    send: "MTR RX_P1"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Starts the Receiver 1 streaming meter. Telemetry: main PS voltage, regulated 10V, analog 5V, OSC1/OSC2 steering, 21MHz ref, OSC1 lock, RF injection, preamp bias, A/D self-check, module ID."
+    notes: "MUST be STOPped (21555). RAP: mode only. Pure receive-path telemetry; radio-coupled, bench-verify. Start-once/stop-once."
+    fleet_verb: null
+
+  - id: "21555"
+    send: "STOP"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Stops the RX_P1 (Receiver 1) streaming meter."
+    notes: "Pair to MTR RX_P1 (21554). Generic 'STOP'."
+    fleet_verb: null
+
+  - id: "21556"
+    send: "MTR PS_P1"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Starts the Power Supply streaming meter. Telemetry: 28V, 14V, 5V supplies, battery charger voltage/state, battery temperature, heatsink temperature, per-field range/limit indicators, module ID."
+    notes: "MUST be STOPped (21557). RAP: mode only. Key environmental/power telemetry: provides power.v28/v14/v5/batt_v/charger_v and temp.heatsink_c/battery_c. Radio/hardware-coupled, bench-verify. Start-once/stop-once."
+    fleet_verb: null
+
+  - id: "21557"
+    send: "STOP"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Stops the PS_P1 (Power Supply) streaming meter."
+    notes: "Pair to MTR PS_P1 (21556). Generic 'STOP'."
+    fleet_verb: null
+
+  - id: "21558"
+    send: "MTR UHSO"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Starts the UHSO (Ultra-High-Stability Oscillator) streaming meter. Telemetry: 14.2V supply-in, 10V regulator, 5V supply-in, 8V osc reference, osc steering line, osc frequency, RT200 temperature voltage, 5MHz reference, range indicators, module ID."
+    notes: "MUST be STOPped (21559). RAP: mode only. Frequency-reference health telemetry; radio-coupled, bench-verify. Start-once/stop-once."
+    fleet_verb: null
+
+  - id: "21559"
+    send: "STOP"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Stops the UHSO streaming meter."
+    notes: "Pair to MTR UHSO (21558). Generic 'STOP'."
+    fleet_verb: null
+
+  - id: "21562"
+    send: "STOP"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Generic STOP for the current RAP-mode meter session (ASCII_STOP_MTR)."
+    notes: "Catch-all stop; functionally identical to the per-meter STOP entries. Always issue before leaving RAP mode."
+    fleet_verb: null
+
+  - id: "21563"
+    send: "MTR RX2_P1"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Starts the Receiver 2 streaming meter (second/diversity receiver). Same field set as Receiver 1."
+    notes: "MUST be STOPped (21564). RAP: mode only. Only present when the station has a second receiver. Radio-coupled, bench-verify."
+    fleet_verb: null
+
+  - id: "21564"
+    send: "STOP"
+    response: "—"
+    prompt: "RAP:"
+    klass: metering
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Stops the RX2_P1 (Receiver 2) streaming meter."
+    notes: "Pair to MTR RX2_P1 (21563). Generic 'STOP'."
+    fleet_verb: null
+
+  # ============================== config ==============================
+  - id: "21022"
+    send: "SET ADDR IP [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "ip address"
+    effect: "Set the station IP address (codeplug/EEPROM write)."
+    notes: "CRITICAL OPERATIONAL HAZARD: changing the station's own IP severs the active SLIP/TCP control session and requires a RESTART to take effect — the agent can lock itself out. Duplicated as 21704. Bench-only; not a fleet verb."
+    fleet_verb: null
+
+  - id: "21023"
+    send: "SET ADDR PHYS [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "mac address"
+    effect: "Set the station physical/MAC address (codeplug/EEPROM write)."
+    notes: "Effective after RESTART; wrong MAC breaks L2 reachability. Duplicated as 21705. Bench-only."
+    fleet_verb: null
+
+  - id: "21030"
+    send: "SET BOX NUM [%s]"
+    response: ""
+    prompt: "CSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "box number"
+    effect: "Set the box (logical station) number in codeplug/EEPROM."
+    notes: "Persistent identity write. No RF/reset. May affect comparator/site addressing. Bench-only."
+    fleet_verb: null
+
+  - id: "21031"
+    send: "SET ECHO OFF"
+    response: "echo is off"
+    prompt: "]-O"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Disable command echo on the ASCII session (session/terminal setting)."
+    notes: "Affects how responses are parsed; agent must track echo state. Volatile per-session, transitions ]-O->CSS:. Not a station RF/config change. The agent's reset-recovery uses 'PCTL -ECHO OFF'."
+    fleet_verb: null
+
+  - id: "21032"
+    send: "SET ECHO ON"
+    response: "echo is on"
+    prompt: "]-O"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Enable command echo on the ASCII session."
+    notes: "Session/terminal setting. Transitions ]-O->CSS:."
+    fleet_verb: null
+
+  - id: "21301"
+    send: "SET DATE [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "date"
+    effect: "Set the station's real-time-clock date."
+    notes: "Writes RTC/NVM clock. No RF/reset. Time affects alarm timestamps and logs."
+    fleet_verb: null
+
+  - id: "21302"
+    send: "SET TIME [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "time"
+    effect: "Set the station's real-time-clock time."
+    notes: "Writes RTC/NVM clock. No RF/reset."
+    fleet_verb: null
+
+  - id: "21519"
+    send: " STOP CP"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Abort/cancel an in-progress codeplug write transaction (discards staged NEW CP/WR CP buffer)."
+    notes: "ASCII_STOP_CP. Recovery/abort verb; does NOT commit, leaves the active codeplug untouched, no reset. Only meaningful mid-transaction."
+    fleet_verb: null
+
+  - id: "21520"
+    send: " STOP WC"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Abort/cancel an in-progress wireline-codeplug write transaction."
+    notes: "ASCII_STOP_WC. Abort counterpart for the WC sequence; no commit, no reset."
+    fleet_verb: null
+
+  - id: "21632"
+    send: " SET ADDR ISV [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "multicast address"
+    effect: "Set the ISV multicast address (codeplug write)."
+    notes: "Persistent network/voice-distribution config. No RF/reset, but mis-set multicast can break the voice path; effective after restart in most builds."
+    fleet_verb: null
+
+  - id: "21633"
+    send: " SET ADDR SCM [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "multicast address"
+    effect: "Set the station-control multicast address (codeplug write)."
+    notes: "Persistent control-plane addressing. Mis-set can break site control."
+    fleet_verb: null
+
+  - id: "21702"
+    send: "SET MGR1 IP [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "ip address"
+    effect: "Set the primary network-manager IP (codeplug/EEPROM write)."
+    notes: "Persistent. No RF/reset. Controls where the station phones home / accepts NM."
+    fleet_verb: null
+
+  - id: "21703"
+    send: "SET MGR2 IP [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "ip address"
+    effect: "Set the secondary network-manager IP (codeplug/EEPROM write)."
+    notes: "Persistent. Same class as 21702."
+    fleet_verb: null
+
+  - id: "21704"
+    send: " SET ADDR IP [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "ip address"
+    effect: "Set the station IP address (codeplug/EEPROM write; leading-space variant)."
+    notes: "Same effect/hazard as 21022 (ASCII_SET_IP_ADDR). Takes effect after RESTART; drops current session."
+    fleet_verb: null
+
+  - id: "21705"
+    send: " SET ADDR PHYS [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "mac address"
+    effect: "Set the station physical/MAC address (leading-space variant)."
+    notes: "Same as 21023 (ASCII_SET_PHY_ADDR)."
+    fleet_verb: null
+
+  - id: "21806"
+    send: " SET TEST_TONE OFF"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Turns off the injected wireline test tone."
+    notes: "No RF, no persist. Safe-direction cleanup for the SET TEST_TONE WL * commands."
+    fleet_verb: null
+
+  - id: "21854"
+    send: " SET V52 ON"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Enables the V.52 wireline loopback/test pattern."
+    notes: "Affects the wireline data path only, no RF/TX. Volatile. Disrupts normal wireline traffic while on; clear with SET V52 OFF."
+    fleet_verb: null
+
+  - id: "21855"
+    send: " SET V52 OFF"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Disables the V.52 wireline test pattern."
+    notes: "Restores normal wireline operation. No RF/TX."
+    fleet_verb: null
+
+  - id: "21951"
+    send: " SETPASS [%s] [%s] [%s]"
+    response: ""
+    prompt: "]-O"
+    klass: config
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "old, new, confirm"
+    effect: "Set/change the service-access password (writes credential state)."
+    notes: "ASCII_SET_NEW_PASS. LOCKOUT RISK: a bad change can lock the fleet agent out of the station. Persists to NVM. Never automate without a recovery path."
+    fleet_verb: null
+
+  - id: "22009"
+    send: " SET WL SQL NORMAL"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Sets wireline squelch mode to NORMAL (carrier+coded squelch gating of wireline audio)."
+    notes: "Wireline-side squelch mode; no TX. Changes which receive audio is gated to the wireline."
+    fleet_verb: null
+
+  - id: "22010"
+    send: " SET WL SQL CSQ"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Sets wireline squelch mode to CSQ (carrier squelch — passes any carrier)."
+    notes: "Wireline-side squelch mode = carrier squelch; no TX. Loosens what is gated to the wireline."
+    fleet_verb: null
+
+  - id: "22066"
+    send: "SET TEST_TONE WL C1 1KHZ"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Injects a 1 kHz test tone onto wireline line C1."
+    notes: "Wireline RX-path test-tone injection used during AL RXWL alignment. No RF/TX, transient. Clear with SET TEST_TONE OFF."
+    fleet_verb: null
+
+  - id: "22067"
+    send: "SET TEST_TONE WL C2 1KHZ"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Injects a 1 kHz test tone onto wireline line C2."
+    notes: "Wireline test-tone injection on line C2. No RF; transient. Clear with SET TEST_TONE OFF."
+    fleet_verb: null
+
+  - id: "22068"
+    send: "SET TEST_TONE WL C1 LB"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Injects the low-boost test tone onto wireline line C1."
+    notes: "Wireline test injection for low-boost cal. No RF; transient."
+    fleet_verb: null
+
+  - id: "22069"
+    send: "SET TEST_TONE WL C1 HB"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Injects the high-boost test tone onto wireline line C1."
+    notes: "Wireline test injection for high-boost cal. No RF; transient."
+    fleet_verb: null
+
+  - id: "22070"
+    send: "SET TEST_TONE WL C1 ST"
+    response: ""
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Injects the status/setting test tone onto wireline line C1."
+    notes: "Wireline test injection. No RF; transient."
+    fleet_verb: null
+
+  - id: "22300"
+    send: "SET SC_FAN ON"
+    response: " [%s]"
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Forces the station-control cooling fan ON. No RF change, no reset."
+    notes: "ASCII_FAN_ON_KEY. Overrides thermostatic AUTO. Volatile control state; pair with SET SC_FAN AUTO to restore normal control."
+    fleet_verb: null
+
+  - id: "22301"
+    send: "SET SC_FAN AUTO"
+    response: " [%s]"
+    prompt: "RSS:"
+    klass: config
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Returns the cooling fan to thermostatic AUTO control. No RF change, no reset."
+    notes: "ASCII_FAN_AUTO_KEY. Restores normal automatic fan control after SET SC_FAN ON."
+    fleet_verb: null
+
+  # ============================== rf-affecting ==============================
+  - id: "(fw)"
+    send: "SET RPTR ON"
+    response: "—"
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Firmware-grammar command (NOT in the WinRSS table): instantly enables the repeater/TX path with NO station reset. Re-enables RF repeat path."
+    notes: "PREFERRED soft enable. Does not key a carrier itself; gates whether received/wireline traffic is repeated to air. Bench-verified firmware grammar; absent from AsciiCmdsRulesTable. Backs the fleet `repeater_on` verb."
+    fleet_verb: repeater_on
+
+  - id: "(fw)"
+    send: "SET RPTR OFF"
+    response: "—"
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Firmware-grammar command (NOT in the WinRSS table): instantly disables the repeater/TX path with NO station reset. PREFERRED soft off."
+    notes: "PREFERRED soft disable — avoids the 5-12s deferred reset and RSS-only lockout counter of SET STATION_DISABLE ON. Bench-verified firmware grammar; absent from AsciiCmdsRulesTable. Backs the fleet `repeater_off` verb."
+    fleet_verb: repeater_off
+
+  - id: "20219"
+    send: "FP CHN [%s]"
+    response: ""
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "channel number"
+    effect: "RAP front-panel channel select; can retune the live RX/TX channel."
+    notes: "ASCII_SET_CHANNEL. Same live-retune risk as SET CHN CUR. No reset, no confirm, volatile."
+    fleet_verb: null
+
+  - id: "21202"
+    send: "FP SET IR_RPTR ENABLE"
+    response: ""
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Enables the IntelliRepeater/repeat (channel) function live; no reset."
+    notes: "ASCII_CHANNEL_ENABLE_KEY. RAP front-panel toggle, no confirm/reset dialog. Drives channel state to ENABLED. Volatile front-panel state."
+    fleet_verb: null
+
+  - id: "21203"
+    send: "FP SET IR_RPTR DISABLE"
+    response: ""
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Disables the IntelliRepeater/repeat (channel) function live; no reset."
+    notes: "ASCII_CHANNEL_DISABLE_KEY. Sets channel state DISABLED. Instant, no reset/confirm. Quiets the repeat path without rebooting (RAP equivalent of SET RPTR OFF)."
+    fleet_verb: null
+
+  - id: "21204"
+    send: "FP ACC_DIS ON"
+    response: ""
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Access-disable ON: blocks channel access live; channel shows ACCESS DISABLED. No reset."
+    notes: "ASCII_ACCESS_DISABLE_KEY. Instant, no reset/confirm, volatile. Screen-variant ' FP ACC_DIS ON' is 21350. (Verdict noted the 21350 variant should carry off_air=true for the disable direction; the 21204 base entry retains off_air=false as classified.)"
+    fleet_verb: null
+
+  - id: "21205"
+    send: "FP ACC_DIS OFF"
+    response: ""
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Access-disable OFF: restores channel access live. No reset."
+    notes: "ASCII_ACCESS_ENABLE_KEY. Clears ACCESS DISABLED. Instant, no reset/confirm, volatile. Screen-variant ' FP ACC_DIS OFF' is 21351."
+    fleet_verb: null
+
+  - id: "21206"
+    send: "RC SET PTT OFF"
+    response: "—"
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Remote-control PTT release: drops the transmitter keyed by RC SET PTT XMIT."
+    notes: "Safety counterpart to RC SET PTT XMIT (21207). Issue unconditionally after any PTT XMIT and on shutdown/timeout."
+    fleet_verb: null
+
+  - id: "21207"
+    send: "RC SET PTT XMIT"
+    response: "  "
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Remote-control PTT key: forces the station to transmit (RF carrier out) from RAP mode. Equivalent keying path to KEYUP."
+    notes: "HIGH RISK. Response is two blank spaces, not empty. Must be paired with RC SET PTT OFF (21206); a stuck PTT XMIT is a stuck transmitter."
+    fleet_verb: null
+
+  - id: "21350"
+    send: " FP ACC_DIS ON"
+    response: ""
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: true
+    pollable: false
+    args: null
+    effect: "Screen-variant of FP ACC_DIS ON (leading space). Access-disable ON, live, no reset; takes the station out of normal channel service."
+    notes: "ASCII_SCREEN_SET_ACC_DIS_ON. CORRECTED BY ADVERSARIAL VERDICT (agree=false): off_air reconciled to TRUE — Access DISABLE removes the station from normal channel service ('ACCESS DISABLED' in red). Class stays rf-affecting (no reset hook, only a ~1s settle). Functionally identical to 21204 otherwise."
+    fleet_verb: null
+
+  - id: "21351"
+    send: " FP ACC_DIS OFF"
+    response: ""
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Screen-variant of FP ACC_DIS OFF (leading space). Access-disable OFF, live, no reset."
+    notes: "ASCII_SCREEN_SET_ACC_DIS_OFF. Functionally identical to 21205 (enable restores service)."
+    fleet_verb: null
+
+  - id: "21452"
+    send: " SET CHN CUR [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "channel number"
+    effect: "Repoints the current codeplug channel; can retune the live RX/TX freq pair."
+    notes: "ASCII_SCREEN_SET_CHN_CUR. Switching the active channel changes the live RX/TX frequency pair -> rf-affecting (more-dangerous choice over config). Volatile pointer, no EEPROM write, no reset. Read-back via GET CHN CUR (21453)."
+    fleet_verb: null
+
+  - id: "21476"
+    send: " SET TDATA ON"
+    response: ""
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Enables the TDATA transmit-data test pattern and keys the station ('Turn TDATA On and Keyup the Station')."
+    notes: "QuantarTdata KEYUP button keys/drives the transmitter with a low-speed-data test pattern. Must be cleared with SET TDATA OFF (21477). Requires Access Disable mode."
+    fleet_verb: null
+
+  - id: "21477"
+    send: " SET TDATA OFF"
+    response: ""
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Disables the TDATA transmit-data test pattern (stops the test modulation)."
+    notes: "Cleanup that stops the TDATA modulation source; keying itself is via separate KEYUP/DEKEY. rf-affecting for symmetry; pair with SET TDATA ON."
+    fleet_verb: null
+
+  - id: "21560"
+    send: "RC SET PA TEST ON"
+    response: "  "
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Enters PA test mode and keys the PA ('PA TEST MODE ACTIVE'). Drives RF — into the antenna unless a dummy load is fitted."
+    notes: "HIGH RISK. Response is two blank spaces. In a fleet you cannot guarantee a dummy load, so treat as on-air keying. MUST be paired with RC SET PA TEST OFF (21561)."
+    fleet_verb: null
+
+  - id: "21561"
+    send: "RC SET PA TEST OFF"
+    response: "—"
+    prompt: "RAP:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Exits PA test mode and dekeys the PA, ending the RF emission started by RC SET PA TEST ON."
+    notes: "Safety counterpart to RC SET PA TEST ON. Issue unconditionally after the test and on error/shutdown."
+    fleet_verb: null
+
+  - id: "21602"
+    send: " SET TX PWR [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "forward power setpoint (watts)"
+    effect: "Changes forward TX power LIVE on the exciter/PA. Does not itself key the carrier but determines emitted power when keyed."
+    notes: "HIGH RISK: a bad value can drive the PA over rated/licensed power. Volatile setpoint (AL STNPWR SAVE persists calibration). Classed rf-affecting (more dangerous than config). Backs the fleet `set_power` verb (readback GET PA ON)."
+    fleet_verb: set_power
+
+  - id: "21603"
+    send: " KEYUP"
+    response: "—"
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Keys the transmitter: station emits RF carrier (used in power-output alignment to read forward power)."
+    notes: "HIGH RISK. Puts a carrier on the configured TX frequency at the configured power into the antenna. MUST be paired with a guaranteed DEKEY (21606); a missed DEKEY = stuck transmitter. Never auto-invoke."
+    fleet_verb: null
+
+  - id: "21606"
+    send: " DEKEY"
+    response: "—"
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Unkeys the transmitter, stopping RF emission started by KEYUP."
+    notes: "Safety counterpart to KEYUP. Issue unconditionally after any KEYUP, on error, and on agent shutdown / dead-man timeout."
+    fleet_verb: null
+
+  - id: "21607"
+    send: " SET FREQ TX [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "transmit frequency (Hz)"
+    effect: "Retunes the transmit frequency LIVE (test/override frequency). Governs where the carrier appears when keyed."
+    notes: "HIGHEST emission-compliance risk: can move the carrier off the licensed channel / out of band. Volatile override, not a codeplug write. Pair with SET FREQ TX 0 to clear. Never auto-invoke."
+    fleet_verb: null
+
+  - id: "21608"
+    send: " SET FREQ TX 0"
+    response: "—"
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Clears the TX frequency override set by SET FREQ TX, returning the exciter to the codeplug channel transmit frequency."
+    notes: "Recovery/cleanup for SET FREQ TX. Still rf-affecting (changes emitted frequency). Always issue after any SET FREQ TX [hz] test."
+    fleet_verb: null
+
+  - id: "21617"
+    send: " SET REF [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "reference source"
+    effect: "Selects/sets the frequency reference source — changes the master frequency reference live."
+    notes: "Switching the reference source can break PLL lock and shift emitted frequency; rf-affecting (more dangerous than config). Does not key TX or reset by itself; volatile until a SAVE."
+    fleet_verb: null
+
+  - id: "21618"
+    send: " SET REF INT"
+    response: ""
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Selects the INTERNAL reference oscillator as the frequency reference."
+    notes: "Can cause a brief relock/frequency disturbance on a live station. rf-affecting."
+    fleet_verb: null
+
+  - id: "21619"
+    send: " SET REF 5MHZ"
+    response: ""
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Selects an external 5 MHz reference input."
+    notes: "Expects an external 5 MHz reference; if absent the station loses frequency lock. rf-affecting."
+    fleet_verb: null
+
+  - id: "21620"
+    send: " SET REF 10MHZ"
+    response: ""
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Selects an external 10 MHz reference input."
+    notes: "Expects an external 10 MHz reference; absence loses lock. rf-affecting."
+    fleet_verb: null
+
+  - id: "21621"
+    send: " SET REF EXT"
+    response: ""
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Selects EXTERNAL reference mode for the frequency reference."
+    notes: "Forces external reference; if no external ref is present the station drifts/unlocks. High-risk on a live unattended station."
+    fleet_verb: null
+
+  - id: "21851"
+    send: " SET ASTRO_TONE [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: "pattern selection"
+    effect: "Selects/enables an ASTRO test tone/pattern — drives the transmit modulation path; the ASTRO test pattern is transmitted."
+    notes: "QuantarAstroPattern 'Select Pattern to Transmit' / 'Start Pattern Transmission' actively drives modulated RF out of the PA. Chosen rf-affecting/keys_tx=true. Clear with SET ASTRO_TONE OFF."
+    fleet_verb: null
+
+  - id: "21852"
+    send: " SET ASTRO_TONE OFF"
+    response: ""
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Turns off the ASTRO test tone/pattern (stops the test transmission)."
+    notes: "'Stop Pattern Transmission' -> 'No Test Patterns Active.' Safe-direction cleanup; rf-affecting for symmetry."
+    fleet_verb: null
+
+  - id: "22001-css"
+    send: "SET REF_CAL [%s]"
+    response: "—"
+    prompt: "CSS:"
+    klass: rf-affecting
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "warp value"
+    effect: "Sets the reference-oscillator calibration (warp) value live — shifts the master frequency reference."
+    notes: "CSS-mode REF_CAL set (table ID 22001, ASCII_SET_REF_CAL). Adjusts the frequency reference live; rf-affecting. Volatile until SET REF_CAL_SAVE (22002). ID 22001 is reused for AL SQ RD in RSS mode — disambiguated by CSS prompt (catalog id suffixed '-css' to keep ids unique)."
+    fleet_verb: null
+
+  - id: "22123"
+    send: "AL LTO TEST_ON"
+    response: "—"
+    prompt: "RSS:"
+    klass: rf-affecting
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Turns on the LTO (simulcast launch-time-offset) test pattern — transmits a launch-time test pattern over the air."
+    notes: "CORRECTED BY ADVERSARIAL VERDICT (agree=false): reclassified from config (no-RF) to rf-affecting with keys_tx=true. LTO is the simulcast Launch Time Offset; the only LTO-bearing screen (QuantarAstroSimulcastTestPattern) shows a live 'Current Transmit Frequency' and emits a simulcast test pattern. Default-to-more-dangerous. persists=false (SAVE persists). Clear with AL LTO TEST_OFF."
+    fleet_verb: null
+
+  # ============================== reset-causing ==============================
+  - id: "21024"
+    send: "RESTART"
+    response: "[%s]"
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: false
+    off_air: true
+    pollable: false
+    args: null
+    effect: "Reboot the station (warm restart) to apply stored changes; off-air during reboot."
+    notes: "Used by SetIpAddress.java after SET ADDR IP/PHYS ('This Operation Resets the Device', confirm 'Do you want to reset the device for the stored changes to take effect?'). RESTART itself writes no EEPROM. Counts toward the 10-resets-in-10-min RSS-only lockout."
+    fleet_verb: null
+
+  - id: "21352"
+    send: " RESET"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: false
+    off_air: true
+    pollable: false
+    args: null
+    effect: "Reboots the station immediately; takes it off-air during boot."
+    notes: "ASCII_SCREEN_STATION_RESET. QuantarStatusPanel RESET button gated by confirm popup. Off-air for the full boot cycle (RESET_WAIT_TIME ~40s). Counts toward the 10-resets-in-10-min RSS-only lockout. Backs the fleet `reset` verb (double-confirm + reset-recovery, deferred_reset_s=40)."
+    fleet_verb: reset
+
+  - id: "21511"
+    send: " NEW CP [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: "size"
+    effect: "Allocate/stage a fresh codeplug buffer for a subsequent WR CP + MOVE CP programming sequence."
+    notes: "ASCII_NEW_CP. First step of codeplug reprogramming (NEW CP -> WR CP... -> MOVE CP). Begins a write transaction against NVM; the commit (MOVE CP) re-initializes the station. Treat the whole sequence as off-air/reset-causing; never fleet-automate. Abort with STOP CP."
+    fleet_verb: null
+
+  - id: "21512"
+    send: " NEW WC [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: "size"
+    effect: "Allocate/stage a fresh wireline-codeplug buffer for a WR WC + MOVE WC sequence."
+    notes: "ASCII_NEW_WC. Commit (MOVE WC) re-initializes wireline config. Off-air/reset-causing in aggregate; abort with STOP WC."
+    fleet_verb: null
+
+  - id: "21513"
+    send: " WR CP [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: "S-record"
+    effect: "Write one S-record of codeplug data into the staged buffer created by NEW CP."
+    notes: "ASCII_CP_WRITE. Part of NEW->WR->MOVE; mid-transaction the codeplug is inconsistent. Never automate piecemeal."
+    fleet_verb: null
+
+  - id: "21514"
+    send: " WR WC [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: "S-record"
+    effect: "Write one S-record of wireline-codeplug data into the staged WC buffer."
+    notes: "ASCII_WC_WRITE. Part of NEW WC -> WR WC -> MOVE WC."
+    fleet_verb: null
+
+  - id: "21515"
+    send: " MOVE CP"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: null
+    effect: "Commit the staged codeplug image into active NVM, forcing the station to re-read/re-initialize from the new codeplug."
+    notes: "ASCII_MOVE_CP. COMMIT step; triggers a station re-initialization (effectively a reset). HIGHEST RISK — a bad codeplug bricks RF service until reprogrammed."
+    fleet_verb: null
+
+  - id: "21516"
+    send: " MOVE CP_XL [%s] [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: "date, time"
+    effect: "Commit an extended/large codeplug image (with date/time stamp args) and re-initialize the station."
+    notes: "ASCII_MOVE_CP_XL. Same reset/off-air risk as MOVE CP."
+    fleet_verb: null
+
+  - id: "21517"
+    send: " MOVE WC"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: null
+    effect: "Commit the staged wireline-codeplug into active NVM and re-initialize wireline config."
+    notes: "ASCII_MOVE_WC. COMMIT step for wireline codeplug; off-air for the wireline service."
+    fleet_verb: null
+
+  - id: "21518"
+    send: " RESET SITE"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: false
+    off_air: true
+    pollable: false
+    args: null
+    effect: "Reset the entire site (station + comparator/site context); off-air during reboot."
+    notes: "ASCII_SITE_RESET. Broader blast radius than single-station RESTART. Same off-air/lockout risk as RESET. Human-authorized only."
+    fleet_verb: null
+
+  - id: "21521"
+    send: " MOVE WC_XL [%s] [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: "date, time"
+    effect: "Commit an extended/large wireline-codeplug image (date/time args) and re-initialize."
+    notes: "ASCII_MOVE_WC_XL. Same risk as MOVE WC."
+    fleet_verb: null
+
+  - id: "21523"
+    send: " CLEAR MCS"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: null
+    effect: "Clear/erase the MCS (memory configuration store)."
+    notes: "ASCII_CLEAR_MCS. Destructive NVM erase; the station must re-derive/re-init state afterward. Never automate."
+    fleet_verb: null
+
+  - id: "22051"
+    send: " CHECK ID [%s]"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: false
+    off_air: true
+    pollable: false
+    args: "package ID"
+    effect: "Validate a firmware/software package ID against the device as the immediate precursor to SWDL flashing."
+    notes: "ASCII_CHECK_ID. In isolation a read-only ID compatibility check (writes nothing), BUT SwdlOperationHandler only ever issues it immediately before SWDL (22052). Classified with the firmware-download flow per default-to-more-dangerous; the off_air/reset risk comes from the SWDL it precedes. Do not invoke outside a controlled flash."
+    fleet_verb: null
+
+  - id: "22052"
+    send: " SWDL [%s] [%s] SLIP [%s]"
+    response: "FLASH ME [%s] [%s]"
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: "deviceIp, pcIp, dummy"
+    effect: "Enter software/firmware download (flash) mode: returns FLASH ME, puts the station into flash programming mode and reboots it."
+    notes: "ASCII_SET_SWDL_MODE. After FLASH ME the handler waits up to 60s (checkSlipConnectionAfterReset) for the SLIP link to return. HIGHEST RISK — full firmware flash; bricks RF service for the duration and on failure. Never fleet-automate."
+    fleet_verb: null
+
+  - id: "22251"
+    send: " SET STATION_DISABLE OFF"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: null
+    effect: "Re-enables the station AND triggers a full station reset; off-air during reset."
+    notes: "ASCII_ENABLE_STATION_KEY. StationEnableDisable.java confirm 'You Have Chosen to Enable The Station. This Will Reset The Station.' — the ENABLE path ALSO resets. BENCH-VERIFIED deferred reset ~5-12s after the RSS: prompt; commands in that window are swallowed; treat link dead >=12s. Also the recovery command from RSS-only lockout. Backs the fleet `station_disable` verb (state=off)."
+    fleet_verb: station_disable
+
+  - id: "22252"
+    send: " SET STATION_DISABLE ON"
+    response: ""
+    prompt: "RSS:"
+    klass: reset-causing
+    keys_tx: false
+    persists: true
+    off_air: true
+    pollable: false
+    args: null
+    effect: "Disables the station AND triggers a full station reset; off-air. Disable state is persistent across the reset."
+    notes: "ASCII_DISABLE_STATION_KEY. StationEnableDisable.java confirm 'You Have Chosen to Disable The Station. This Will Reset The Station.' BENCH-VERIFIED deferred reset ~5-12s after the RSS: prompt; swallow window; treat link dead >=12s. Counts toward the 10-resets-in-10-min RSS-only lockout. Backs the fleet `station_disable` verb (state=on); use repeater_off for routine quieting."
+    fleet_verb: station_disable
+
+  # ============================== alignment ==============================
+  - id: "21451"
+    send: " AL RSSI [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: "input level (dBm), -50..-105"
+    effect: "Performs RSSI calibration at the given unmodulated-RF input level (RX-side; requires an injected signal, does not key TX). Writes RSSI calibration."
+    notes: "QuantarRssiCalibration. Calibrates the receiver's RSSI meter against an injected signal — no transmit. persists=true (writes cal). Never automate."
+    fleet_verb: null
+
+  - id: "21475"
+    send: " AL TDATA GO"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Performs/saves the TDATA (transmit data deviation) alignment."
+    notes: "ASCII_SCREEN_AL_TDATA_SAVE; 'TDATA Calibration has been successfully saved'. Keying is done separately via SET TDATA ON; this GO finalizes/persists the cal. persists=true."
+    fleet_verb: null
+
+  - id: "21611"
+    send: " AL PEND NOREF"
+    response: "TXFREQ = [%s]"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Runs pending reference-netting alignment with NO external reference — KEYS THE TX and reports the measured TX frequency."
+    notes: "QuantarRefOscillatorFreq explicitly KEYUPs the station for this; produces RF. keys_tx=true. Never automate."
+    fleet_verb: null
+
+  - id: "21613"
+    send: " AL PEND DN [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "decrement count"
+    effect: "Decrements the reference-oscillator warp/pending value by [n] (live frequency change)."
+    notes: "Moves the frequency reference live while keyed (rf effect); the command itself does not key (KEYUP is separate). Volatile until AL PEND SAVE."
+    fleet_verb: null
+
+  - id: "21614"
+    send: " AL PEND UP [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "increment count"
+    effect: "Increments the reference-oscillator warp/pending value by [n] (live frequency change)."
+    notes: "Moves the frequency reference live while keyed; command itself does not key. Volatile until AL PEND SAVE."
+    fleet_verb: null
+
+  - id: "21615"
+    send: " AL PEND AUTO"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "AUTO-NET: automatically nets the reference oscillator against an external 5/10 MHz reference — KEYS THE TX during the measurement."
+    notes: "AUTO-NET (QuantarRefOscillatorFreq). Keys the station and adjusts the frequency reference. Volatile until AL PEND SAVE."
+    fleet_verb: null
+
+  - id: "21616"
+    send: " AL PEND SAVE"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Writes the netted reference/warp value to EEPROM."
+    notes: "EEPROM write of the frequency-reference calibration. Never automate."
+    fleet_verb: null
+
+  - id: "21622"
+    send: " AL PEND ABORT"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Aborts the pending alignment and reverts to the saved warp value."
+    notes: "Cleanup/abort for the PEND session. Restores prior reference; does not key or persist."
+    fleet_verb: null
+
+  - id: "21624"
+    send: " AL UHSO DN [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "decrement count"
+    effect: "Decrements the UHSO (reference oscillator) warp value by [n] — live frequency reference change."
+    notes: "Adjusts the master frequency reference live while keyed; command itself does not key. Volatile until AL UHSO SAVE."
+    fleet_verb: null
+
+  - id: "21625"
+    send: " AL UHSO UP [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "increment count"
+    effect: "Increments the UHSO warp value by [n] — live frequency reference change."
+    notes: "Adjusts the master frequency reference live while keyed. Volatile until AL UHSO SAVE."
+    fleet_verb: null
+
+  - id: "21626"
+    send: " AL UHSO WARM"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Puts UHSO into warm-up/stabilization for calibration (overrides the 7.5-min warm-up timer)."
+    notes: "Oscillator warm-up step preceding warp adjustment. No key/persist."
+    fleet_verb: null
+
+  - id: "21627"
+    send: " AL UHSO SAVE"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Writes the UHSO warp value to EEPROM."
+    notes: "EEPROM write of master oscillator calibration. Never automate."
+    fleet_verb: null
+
+  - id: "21751"
+    send: " AL TXDEV WR [%s] [%s] [%s] [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "four deviation values"
+    effect: "Writes four TX deviation-balance values (volatile working copy)."
+    notes: "Alters TX deviation/modulation balance; affects emitted modulation when keyed. Volatile until AL TXDEV SAVE."
+    fleet_verb: null
+
+  - id: "21752"
+    send: " AL TXDEV GO F1"
+    response: "TX1FREQ = [%s]"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Runs TX deviation alignment on Frequency 1 — KEYS THE TX, reports TX1 frequency."
+    notes: "'Keyup the Station using Frequency 1.' Produces RF. keys_tx=true."
+    fleet_verb: null
+
+  - id: "21753"
+    send: " AL TXDEV GO F2"
+    response: "TX2FREQ = [%s]"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Runs TX deviation alignment on Frequency 2 — KEYS THE TX, reports TX2 frequency."
+    notes: "Keys TX on Freq 2."
+    fleet_verb: null
+
+  - id: "21754"
+    send: " AL TXDEV GO F3"
+    response: "TX3FREQ = [%s]"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Runs TX deviation alignment on Frequency 3 — KEYS THE TX, reports TX3 frequency."
+    notes: "Keys TX on Freq 3."
+    fleet_verb: null
+
+  - id: "21755"
+    send: " AL TXDEV GO F4"
+    response: "TX4FREQ = [%s]"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Runs TX deviation alignment on Frequency 4 — KEYS THE TX, reports TX4 frequency."
+    notes: "Keys TX on Freq 4."
+    fleet_verb: null
+
+  - id: "21758"
+    send: " SET EEP TXDEV -1"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Directly decrements the TXDEV value stored in EEPROM by 1."
+    notes: "Direct EEPROM write (no separate SAVE). Persistence-mutating; never automate."
+    fleet_verb: null
+
+  - id: "21760"
+    send: " AL TXDEV SAVE"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Writes the four TX deviation-balance values to EEPROM."
+    notes: "EEPROM write of TX modulation calibration. Never automate."
+    fleet_verb: null
+
+  - id: "21800"
+    send: " AL REFMOD UP [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "increment count"
+    effect: "Increments reference-modulation (deviation balance) compensation by [n]."
+    notes: "Adjusted live while keyed (REFMOD F5/F6); command itself does not key. Volatile until AL REFMOD SAVE."
+    fleet_verb: null
+
+  - id: "21802"
+    send: " AL REFMOD DN [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "decrement count"
+    effect: "Decrements reference-modulation compensation by [n]."
+    notes: "Volatile deviation-balance adjust; needs AL REFMOD SAVE to persist."
+    fleet_verb: null
+
+  - id: "21803"
+    send: " AL REFMOD F5"
+    response: "VCO1FREQ = [%s]"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "REF MOD1 alignment at VCO1 — KEYS THE TX (10 Hz square wave) and reports VCO1 frequency."
+    notes: "'Keyup the station and observe the recovered audio waveform.' Keys TX. keys_tx=true."
+    fleet_verb: null
+
+  - id: "21804"
+    send: " AL REFMOD F6"
+    response: "VCO2FREQ = [%s]"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "REF MOD2 alignment at VCO2 (ASTRO Simulcast) — KEYS THE TX with 10 Hz square wave, reports VCO2 frequency."
+    notes: "REF MOD2 aligns ASTRO Simulcast; must use the 10 Hz square wave. Keys TX. keys_tx=true."
+    fleet_verb: null
+
+  - id: "21805"
+    send: " AL REFMOD SAVE"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Writes the reference-modulation compensation to EEPROM."
+    notes: "EEPROM write. Never automate."
+    fleet_verb: null
+
+  - id: "21807"
+    send: " SET EEP REFMOD -1"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Directly decrements the REFMOD value stored in EEPROM by 1."
+    notes: "Direct EEPROM write (no separate SAVE). Persistence-mutating; never automate."
+    fleet_verb: null
+
+  - id: "22002"
+    send: "SET REF_CAL_SAVE"
+    response: "—"
+    prompt: "CSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Writes the reference-oscillator calibration (warp) value to EEPROM."
+    notes: "CSS-mode (ASCII_AL_REF_SAVE). EEPROM write of the frequency-reference cal. Never automate."
+    fleet_verb: null
+
+  - id: "22003"
+    send: "SET REF_CAL_ABORT "
+    response: "—"
+    prompt: "CSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Aborts the reference-cal session and reverts to the saved warp value."
+    notes: "CSS-mode (ASCII_AL_REF_ABORT). Cleanup/revert. No persist, no TX. Trailing space in send string per the table."
+    fleet_verb: null
+
+  - id: "22005"
+    send: " AL SQ WR 0"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Forces receiver squelch fully OPEN (threshold 0) — receiver passes all noise/signal."
+    notes: "RX-side, does not key TX. Volatile until AL SQ SAVE. Opening squelch can pass noise into the live repeat path."
+    fleet_verb: null
+
+  - id: "22006"
+    send: " AL SQ DN [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "decrement count"
+    effect: "Decrements receiver squelch threshold by [n] (looser)."
+    notes: "Volatile; needs AL SQ SAVE to persist. Alters live RX squelch."
+    fleet_verb: null
+
+  - id: "22007"
+    send: " AL SQ UP [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "increment count"
+    effect: "Increments receiver squelch threshold by [n] (tighter)."
+    notes: "Volatile; needs AL SQ SAVE to persist. Alters live RX squelch."
+    fleet_verb: null
+
+  - id: "22008"
+    send: " AL SQ WR 127"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Forces receiver squelch fully TIGHT (threshold 127) — receiver effectively muted."
+    notes: "RX-side. Volatile until AL SQ SAVE. Max-tight squelch can make the station deaf to weak signals."
+    fleet_verb: null
+
+  - id: "22011"
+    send: " AL SQ SAVE"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Writes the current squelch threshold to EEPROM/codeplug."
+    notes: "EEPROM write (handleSquelchSave 'Squelch Alignment Has Been Successfully Saved'). Never automate."
+    fleet_verb: null
+
+  - id: "22060-go"
+    send: "AL TXWL GO C1 5"
+    response: "TXWL DONE"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Runs TX wireline line-1 alignment at level 5 — KEYS THE TX, performs and SAVES the calibration."
+    notes: "Table id 22207. 'Press to save calibration values to the station.' Keys TX and writes EEPROM in one shot. keys_tx=true AND persists=true. (Catalog id suffixed '-go' to avoid colliding with AL RXWL C1 RD 1KHZ at table id 22060.) Never automate."
+    fleet_verb: null
+
+  - id: "22071"
+    send: "AL RXWL C1 WR 1KHZ [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "value"
+    effect: "Writes RX wireline line-1 1 kHz gain cal value."
+    notes: "RX-side wireline audio gain cal; volatile until AL RXWL C1 SAVE. No TX."
+    fleet_verb: null
+
+  - id: "22072"
+    send: "AL RXWL C2 WR 1KHZ [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "value"
+    effect: "Writes RX wireline line-2 1 kHz gain cal value."
+    notes: "RX-side; volatile until AL RXWL C2 SAVE."
+    fleet_verb: null
+
+  - id: "22073"
+    send: "AL RXWL C1 WR LB [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "value"
+    effect: "Writes RX wireline line-1 low-boost cal value."
+    notes: "RX-side; volatile until SAVE."
+    fleet_verb: null
+
+  - id: "22074"
+    send: "AL RXWL C1 WR HB [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "value"
+    effect: "Writes RX wireline line-1 high-boost cal value."
+    notes: "RX-side; volatile until SAVE."
+    fleet_verb: null
+
+  - id: "22075"
+    send: "AL RXWL C1 WR HBF [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "value"
+    effect: "Writes RX wireline line-1 high-boost-frequency cal value."
+    notes: "RX-side; volatile until SAVE."
+    fleet_verb: null
+
+  - id: "22076"
+    send: "AL RXWL C1 WR ST [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "value"
+    effect: "Writes RX wireline line-1 status/setting cal value."
+    notes: "RX-side; volatile until SAVE."
+    fleet_verb: null
+
+  - id: "22077"
+    send: "AL RXWL C1 SAVE"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Writes RX wireline line-1 calibration set to EEPROM."
+    notes: "EEPROM/codeplug write of RX wireline line-1 cal. Never automate."
+    fleet_verb: null
+
+  - id: "22078"
+    send: "AL RXWL C2 SAVE"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Writes RX wireline line-2 calibration set to EEPROM."
+    notes: "EEPROM/codeplug write of RX wireline line-2 cal. Never automate."
+    fleet_verb: null
+
+  - id: "22080"
+    send: "AL RXWL C1 WR AT [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "value"
+    effect: "Writes RX wireline line-1 attenuation cal value."
+    notes: "RX-side; volatile until SAVE."
+    fleet_verb: null
+
+  - id: "22121"
+    send: "AL LTO WR  [%s]"
+    response: "LTO = [%s]"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "value"
+    effect: "Writes the line transmit / launch-time offset (LTO) working calibration value."
+    notes: "Volatile until AL LTO SAVE. No TX. Note the double space in the send string per the command table."
+    fleet_verb: null
+
+  - id: "22122"
+    send: "AL LTO TEST_OFF"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Turns off the LTO test tone/measurement mode."
+    notes: "Cleanup/stop counterpart to AL LTO TEST_ON; no EEPROM write."
+    fleet_verb: null
+
+  - id: "22124"
+    send: "AL LTO SAVE"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Writes the LTO calibration value to EEPROM."
+    notes: "EEPROM write of line/launch-time-offset cal. Never automate."
+    fleet_verb: null
+
+  - id: "22125"
+    send: "AL LTO RESET"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Resets the LTO calibration working value to default (NOT a station reset)."
+    notes: "Despite the name, an alignment-value reset only — no reboot, no TX. To persist the default you would still need AL LTO SAVE."
+    fleet_verb: null
+
+  - id: "22203"
+    send: "AL TXWL WR_REF C1 [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "value"
+    effect: "Stages TX wireline line-1 deviation reference value (volatile working copy)."
+    notes: "Affects emitted deviation when later keyed by the GO step. Volatile; no TX and no EEPROM write at this step."
+    fleet_verb: null
+
+  - id: "22204"
+    send: "AL TXWL WR_REF C2 [%s]"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: "value"
+    effect: "Stages TX wireline line-2 deviation reference value (volatile working copy)."
+    notes: "Volatile; affects deviation when later keyed by the GO step."
+    fleet_verb: null
+
+  - id: "22205"
+    send: "AL TXWL KEYUP 10"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "KEYS THE TX at the 10-level for TX wireline alignment (10s keyup duration)."
+    notes: "QuantarTXWireline explicit KeyUp button. Produces RF. Pair with AL TXWL DEKEY (22206)."
+    fleet_verb: null
+
+  - id: "22206"
+    send: "AL TXWL DEKEY"
+    response: "—"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: false
+    persists: false
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Unkeys the TX after wireline alignment."
+    notes: "Dekey for the TXWL keyup. Required cleanup after AL TXWL KEYUP 10."
+    fleet_verb: null
+
+  - id: "22208"
+    send: "AL TXWL GO C2 5"
+    response: "TXWL DONE"
+    prompt: "RSS:"
+    klass: alignment
+    keys_tx: true
+    persists: true
+    off_air: false
+    pollable: false
+    args: null
+    effect: "Runs TX wireline line-2 alignment at level 5 — KEYS THE TX, performs and SAVES the calibration."
+    notes: "Table id 22208. Keys TX and writes EEPROM in one shot. keys_tx=true AND persists=true. Never automate."
+    fleet_verb: null

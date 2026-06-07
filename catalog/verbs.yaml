@@ -1,0 +1,141 @@
+# Quantar fleet — VERB ALLOWLIST (single source of truth)
+#
+# This file is the authoritative safety contract for the whole stack.
+#   * The Pi agent loads it and will ONLY ever send a Quantar command that is
+#     produced by one of these verbs. There is NO raw passthrough.
+#   * The cloud backend loads the SAME file to authorize/role-check/rate-limit
+#     commands BEFORE they are published to a station, and the Slack app loads it
+#     to render confirm dialogs.
+#
+# Keep agent and cloud pinned to the same version of this file (checked at load:
+# the `version` field is echoed in the agent birth message and the audit log).
+#
+# Safety classes (see docs/security_model.md and CATALOG.md):
+#   read-only      no station state change; safe to poll on a timer.
+#   rf-affecting   keys the TX or changes power/freq/repeat path LIVE. HIGH RISK.
+#   reset-causing  takes the station off-air via reset/disable/reboot. HIGHEST RISK.
+#
+# danger levels gate the human-confirmation flow in Slack / the API:
+#   none            execute immediately.
+#   confirm         single confirmation required (one button / ?confirm=1).
+#   double-confirm  two-step: a typed/clicked confirmation carrying a short-lived
+#                   server-issued token that names the exact site+verb.
+
+version: 3
+
+# Role ordering — a verb's min_role is satisfied by any role of >= rank.
+roles:
+  viewer:   1   # read-only telemetry + status
+  operator: 2   # rf-affecting soft controls (repeater on/off, power)
+  admin:    3   # reset-causing (station disable, reset)
+
+# Default per-actor rate limits applied on top of per-verb limits.
+defaults:
+  actor_rate_limit_per_min: 20
+  cmd_ttl_s: 30            # a cmd older than this (ts skew) is rejected by the agent
+  dangerous_token_ttl_s: 120
+
+verbs:
+
+  # ---- read-only -----------------------------------------------------------
+  status:
+    klass: read-only
+    summary: Station enable/repeater/PA state + identity snapshot.
+    command: "GET STATION_STATUS 4"
+    prompt: RSS
+    args: {}
+    min_role: viewer
+    danger: none
+    rate_limit_per_min: 30
+    decode: station_status        # agent post-processes (see protocol.py)
+
+  rssi:
+    klass: read-only
+    summary: Receiver RSSI in dBm (one-shot, short integration).
+    command: "GET DSP RSSI {samples} {dwell} SHORT"
+    prompt: RSS
+    args:
+      samples: { type: int, default: 1, min: 1, max: 50 }
+      dwell:   { type: int, default: 1, min: 1, max: 10 }
+    min_role: viewer
+    danger: none
+    rate_limit_per_min: 30
+    decode: rssi
+
+  alarms:
+    klass: read-only
+    summary: Read the internal alarm/status report (ALARM RD).
+    command: "ALARM RD"
+    prompt: RSS
+    args: {}
+    min_role: viewer
+    danger: none
+    rate_limit_per_min: 30
+    decode: alarms
+
+  # ---- rf-affecting --------------------------------------------------------
+  repeater_on:
+    klass: rf-affecting
+    summary: Enable the repeat/transmit path INSTANTLY (no reset). Preferred soft control.
+    command: "SET RPTR ON"
+    prompt: RSS
+    args: {}
+    min_role: operator
+    danger: confirm
+    rate_limit_per_min: 6
+    readback: "GET STATION_STATUS 4"   # verify char[18] bit 0x1 == 1
+
+  repeater_off:
+    klass: rf-affecting
+    summary: Disable the repeat/transmit path INSTANTLY (no reset). Preferred soft control.
+    command: "SET RPTR OFF"
+    prompt: RSS
+    args: {}
+    min_role: operator
+    danger: confirm
+    rate_limit_per_min: 6
+    readback: "GET STATION_STATUS 4"   # verify char[18] bit 0x1 == 0
+
+  set_power:
+    klass: rf-affecting
+    summary: Set transmit forward power (watts), live.
+    command: "SET TX PWR {watts}"
+    prompt: RSS
+    args:
+      watts: { type: int, min: 1, max: 110 }   # static max (PA rating); agent ALSO verifies the request against the station's ordered/rated power (GET PA ORD_PWR) and refuses if it exceeds it
+    min_role: operator
+    danger: confirm
+    rate_limit_per_min: 4
+    readback: "GET PA ON"
+
+  # ---- reset-causing -------------------------------------------------------
+  station_disable:
+    klass: reset-causing
+    summary: >
+      Hard enable/disable of the station. EACH toggle triggers a FULL station
+      RESET that is DEFERRED ~5-12 s after the RSS: prompt returns. The agent
+      must run the reset-recovery sequence and suppress the offline alert for
+      the recovery window. Use repeater_off for routine "stop transmitting".
+    command: "SET STATION_DISABLE {state}"
+    prompt: RSS
+    args:
+      state: { type: enum, values: [on, off], transform: upper }
+    min_role: admin
+    danger: double-confirm
+    rate_limit_per_min: 1
+    deferred_reset_s: 12        # wait window before polling for a stable prompt
+    reset_recovery: true        # agent: wait -> re-enter RSS -> verify STATION_STATUS
+    readback: "GET STATION_STATUS 4"
+
+  reset:
+    klass: reset-causing
+    summary: Reboot the station controller (RESET). Off-air for tens of seconds.
+    command: "RESET"
+    prompt: RSS
+    args: {}
+    min_role: admin
+    danger: double-confirm
+    rate_limit_per_min: 1
+    deferred_reset_s: 40        # RESET_WAIT_TIME from AsciiCmdsRulesTable
+    reset_recovery: true
+    readback: "GET STATION_STATUS 4"

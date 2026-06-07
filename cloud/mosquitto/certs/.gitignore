@@ -1,0 +1,8 @@
+# Never commit PKI material.
+*.key
+*.crt
+*.csr
+*.srl
+*.ext
+# Keep this dir + its README/script tracked.
+!.gitignore

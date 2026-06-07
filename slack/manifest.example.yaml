@@ -1,0 +1,59 @@
+# Slack app manifest for the Quantar Fleet app (Socket Mode).
+#
+# Create at https://api.slack.com/apps -> "From an app manifest" -> paste this.
+# Then:
+#   1. Settings -> Socket Mode -> Enable. Generate an App-Level Token with the
+#      `connections:write` scope -> use as SLACK_APP_TOKEN (xapp-...).
+#   2. Install to Workspace -> copy the Bot User OAuth Token -> SLACK_BOT_TOKEN (xoxb-...).
+# Because Socket Mode is enabled, NO request URLs are required (outbound-only).
+display_information:
+  name: Quantar Fleet
+  description: Manage Motorola Quantar P25 repeaters (status, RSSI, alarms, repeater/power/disable/reset).
+  background_color: "#1f2d3d"
+
+features:
+  bot_user:
+    display_name: quantar-fleet
+    always_online: true
+  slash_commands:
+    - command: /status
+      description: Station enable/repeater/PA state snapshot
+      usage_hint: "<site>"
+      should_escape: false
+    - command: /rssi
+      description: Receiver RSSI in dBm
+      usage_hint: "<site> [samples] [dwell]"
+      should_escape: false
+    - command: /alarms
+      description: Read the station alarm report
+      usage_hint: "<site>"
+      should_escape: false
+    - command: /rptr
+      description: Soft enable/disable the repeat path (single confirm)
+      usage_hint: "<site> on|off"
+      should_escape: false
+    - command: /power
+      description: Set transmit forward power in watts (single confirm)
+      usage_hint: "<site> <watts>"
+      should_escape: false
+    - command: /disable
+      description: Hard station disable/enable — triggers a RESET (double confirm)
+      usage_hint: "<site> on|off"
+      should_escape: false
+    - command: /reset
+      description: Reboot the station controller — off-air (double confirm)
+      usage_hint: "<site>"
+      should_escape: false
+
+oauth_config:
+  scopes:
+    bot:
+      - commands       # receive slash commands
+      - chat:write     # post status cards, confirm dialogs, alerts
+
+settings:
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false
+  interactivity:
+    is_enabled: true   # required for confirm buttons (block_actions over Socket Mode)

@@ -1,0 +1,15 @@
+# Grafana dashboard provider — loads JSON dashboards from this directory.
+apiVersion: 1
+
+providers:
+  - name: Quantar Fleet
+    orgId: 1
+    folder: Quantar
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: false

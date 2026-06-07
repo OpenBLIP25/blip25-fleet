@@ -1,0 +1,20 @@
+# Rules-engine alert thresholds (optional; env QF_THRESH_* overrides these).
+# Hysteresis: trip on the *_trip bound, clear only past the *_clear bound, to
+# stop alert flapping around a single threshold.
+
+# Heatsink over-temperature (deg C).
+heatsink_trip_c: 75.0
+heatsink_clear_c: 70.0
+
+# Under-voltage minimums per monitored rail / battery (volts).
+v28_min: 25.0
+v14_min: 12.5
+v5_min: 4.7
+batt_min_v: 12.0
+
+# Clear under-voltage only once back above min + this margin (volts).
+voltage_clear_margin_v: 0.5
+
+# Seconds without telemetry/status before the freshness sweep synthesises an
+# offline alert (backend-only; an offline Pi cannot announce itself).
+offline_after_s: 120.0

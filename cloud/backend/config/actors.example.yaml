@@ -1,0 +1,52 @@
+# Authz store — maps Slack user ids (the actor identity) to a role + site scope.
+#
+# This is the ONLY place a role is assigned. There is NO implicit role: a Slack
+# user not listed here is an unknown actor and every command is DENIED
+# (fail-closed, per docs/security_model.md).
+#
+# Actor id convention: "slack:<user_id>" (matches SPEC §3.4 cmd.actor and the
+# Slack handler's actor_for_slack_user()). The "sites" list scopes which sites
+# the actor may target; "*" means all sites; an empty list means none.
+#
+# Roles (rank from catalog/verbs.yaml): viewer < operator < admin.
+#   viewer    read-only (status, rssi, alarms)
+#   operator  + rf-affecting soft controls (repeater_on/off, set_power)
+#   admin     + reset-causing (station_disable, reset)
+#
+# Copy to actors.yaml and point QF_ACTORS_PATH at it (secrets stay env-only;
+# this file has no secrets, only identity->role mappings).
+
+# Trust model for the programmatic POST /command path (see app/main.py
+# _authenticate_caller):
+#   * QF_API_SERVICE_TOKEN  -> the GENERIC token. Its holder always acts as the
+#     fixed actor below (QF_API_SERVICE_ACTOR, default "api:service") and can
+#     NEVER assert an arbitrary body.actor. Pinned to "viewer" here so it can
+#     READ all sites but (being viewer) can never run rf-affecting/reset verbs.
+#     Operators widen this deliberately if a service truly needs more.
+#   * QF_SLACK_RELAY_TOKEN  -> the TRUSTED relay token. A caller presenting it
+#     MAY assert slack:<user> actors (the relay already verified the user). It
+#     MUST be protected as strongly as admin credentials.
+actors:
+  # Pinned actor for the GENERIC api token: read-only, all sites.
+  "api:service":
+    role: viewer
+    sites: ["*"]
+    display: "Generic API token (read-only)"
+
+  # A read-only dashboard watcher, all sites.
+  "slack:U000VIEWER":
+    role: viewer
+    sites: ["*"]
+    display: "Dashboard (read-only)"
+
+  # An operator who can soft-toggle the Oviedo repeater + set power.
+  "slack:U111OPER":
+    role: operator
+    sites: ["oviedo"]
+    display: "Oviedo operator"
+
+  # A fleet admin who can reset/disable any site.
+  "slack:U222ADMIN":
+    role: admin
+    sites: ["*"]
+    display: "Fleet admin"

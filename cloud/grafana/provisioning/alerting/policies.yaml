@@ -1,0 +1,11 @@
+# Grafana provisioned notification policy.
+# Route everything from these provisioned rules to the default contact point.
+apiVersion: 1
+
+policies:
+  - orgId: 1
+    receiver: quantar-default
+    group_by: ["grafana_folder", "alertname", "site"]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
