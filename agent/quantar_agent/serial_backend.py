@@ -50,14 +50,30 @@ class SerialBackend(ABC):
 # Real transport                                                              #
 # --------------------------------------------------------------------------- #
 class PySerialBackend(SerialBackend):
-    """pyserial-backed transport with the exact wire settings from quantar.py."""
+    """pyserial-backed transport — local UART *or* a networked serial port.
+
+    ``port`` is either a device path (``/dev/ttyUSB0``) or a pyserial URL, which
+    lets the collector run anywhere and reach the Quantar over the network — the
+    "COM-to-Ethernet adapter / collector in another rack" deployment:
+
+      * ``socket://host:port``   — a raw TCP<->serial bridge (e.g. **ser2net** in
+        ``raw`` mode, or a hardware serial-device server). The UART parameters
+        (9600 8N1) are configured on the *bridge*, not here.
+      * ``rfc2217://host:port``  — ser2net/serial server in telnet RFC2217 mode
+        (carries the line settings over the wire).
+      * ``loop://``              — in-memory loopback (tests).
+
+    NOTE: a raw bridge like ser2net is single-client; while this backend is
+    connected, nothing else (a manual ser2net RSS session) can hold the port.
+    That is the intended single-owner behaviour — stop the agent to hand the
+    port back. Nothing opens at import time; the socket/port opens here only.
+    """
 
     def __init__(self, port: str = "/dev/ttyUSB0", baud: int = 9600) -> None:
         import serial  # local import: never touch hardware libs at module import
 
-        self._s = serial.Serial(
-            port,
-            baud,
+        common = dict(
+            baudrate=baud,
             bytesize=8,
             parity="N",
             stopbits=1,
@@ -66,10 +82,25 @@ class PySerialBackend(SerialBackend):
             dsrdtr=False,
             xonxoff=False,
         )
-        self._s.dtr = True
-        self._s.rts = True
+        self._url = "://" in port
+        if self._url:
+            # Networked transport (socket://, rfc2217://, loop://, ...).
+            self._s = serial.serial_for_url(port, **common)
+        else:
+            self._s = serial.Serial(port, **common)
+        # DTR/RTS are physical-UART lines; on a network transport the URL
+        # handler treats them as no-ops (and may warn) — guard so neither path
+        # raises. They matter only for a real /dev/ttyUSBx.
+        for line in ("dtr", "rts"):
+            try:
+                setattr(self._s, line, True)
+            except (OSError, ValueError, AttributeError, NotImplementedError):
+                pass
         time.sleep(0.2)
-        self._s.reset_input_buffer()
+        try:
+            self._s.reset_input_buffer()
+        except (OSError, AttributeError):
+            pass
 
     def write(self, data: bytes) -> None:
         self._s.write(data)

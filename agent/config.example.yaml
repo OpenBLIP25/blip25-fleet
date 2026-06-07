@@ -6,6 +6,13 @@
 # QUANTAR_MQTT_<KEY> / QUANTAR_API_<KEY> for the nested sections.
 
 site: oviedo                 # lowercase slug [a-z0-9-]+ ; one site == one Pi == one Quantar
+# serial_port is a local device OR a pyserial URL, so the collector can run
+# anywhere and reach the radio over the network (COM-to-Ethernet / ser2net):
+#   /dev/ttyUSB0                 local FTDI on this host
+#   socket://10.0.0.5:5901       raw TCP bridge (ser2net "raw" mode)
+#   rfc2217://10.0.0.5:5901      ser2net/serial server in RFC2217 mode
+# A raw bridge is single-client: while the agent is connected nothing else can
+# use the port (stop the agent to hand it back for manual RSS work).
 serial_port: /dev/ttyUSB0
 serial_baud: 9600
 serial_cmd_timeout_s: 3.0
