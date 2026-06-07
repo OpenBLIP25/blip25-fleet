@@ -62,7 +62,7 @@ jobs:
         id: meta
         with:
           # ghcr image names must be lowercase; hardcode the org slug.
-          images: ghcr.io/openblip25/blip25-fleet-${{ matrix.name }}
+          images: ghcr.io/openblip25/blip25-fleet-quantar-${{ matrix.name }}
           tags: |
             type=ref,event=branch
             type=semver,pattern={{version}}

@@ -96,7 +96,7 @@ services:
   backend:
     # Prebuilt image published by CI to GHCR. `docker compose pull` fetches it;
     # `docker compose build` rebuilds locally from ./backend (fallback / dev).
-    image: ghcr.io/openblip25/blip25-fleet-backend:${IMAGE_TAG:-latest}
+    image: ghcr.io/openblip25/blip25-fleet-quantar-backend:${IMAGE_TAG:-latest}
     build:
       context: ./backend
     container_name: quantar-backend
@@ -200,7 +200,7 @@ services:
   # hub up. Uncomment after populating SLACK_* in .env and ../slack exists.
   # -------------------------------------------------------------------------
   # slack:
-  #   image: ghcr.io/openblip25/blip25-fleet-slack:${IMAGE_TAG:-latest}
+  #   image: ghcr.io/openblip25/blip25-fleet-quantar-slack:${IMAGE_TAG:-latest}
   #   build:
   #     context: ../slack
   #   container_name: quantar-slack
