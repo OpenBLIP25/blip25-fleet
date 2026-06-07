@@ -103,3 +103,38 @@ def test_offline_publish_on_shutdown():
     p = t.published[-1]
     assert p.topic == "quantar/test/status" and p.retain is True
     assert json.loads(p.payload)["state"] == "offline"
+
+
+def test_reconnect_loop_does_not_churn_while_connected():
+    """Regression: the backstop reconnect loop must NOT reconnect a healthy
+    connection (the old version called reconnect() every interval, causing a
+    connect/disconnect storm). It should act only when disconnected."""
+    import threading
+    import time
+
+    class CountingNull(NullTransport):
+        def __init__(self):
+            super().__init__()
+            self.reconnects = 0
+
+        def reconnect(self):
+            self.reconnects += 1
+            super().reconnect()
+
+    t = CountingNull()
+    cfg = MqttConfigView(
+        host="x", port=8883, tls=False, ca_cert=None, client_cert=None,
+        client_key=None, client_id="quantar-agent-test", reconnect_min_s=0.02,
+    )
+    c = MqttClient(cfg, site="test", agent_version="0.1.0", verbs_version=3, transport=t)
+    c.connect()  # NullTransport fires on_connect -> _connected = True
+    th = threading.Thread(target=c.reconnect_loop, daemon=True)
+    th.start()
+    time.sleep(0.15)
+    assert t.reconnects == 0, "reconnect loop churned a healthy connection"
+
+    c._on_disconnect()  # simulate a dropped connection
+    time.sleep(0.15)
+    c.disconnect()
+    th.join(timeout=1)
+    assert t.reconnects >= 1, "reconnect loop did not recover after a drop"

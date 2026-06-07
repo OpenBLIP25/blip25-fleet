@@ -195,6 +195,10 @@ class MqttClient:
         self._fw_ver: str | None = None
         self._station_name: str | None = None
         self._stop = threading.Event()
+        # Tracks live connection state so the reconnect loop does NOT churn a
+        # healthy connection (paho's network loop already auto-reconnects; the
+        # manual loop is only a backstop for when that has given up).
+        self._connected = False
         self._client = transport if transport is not None else self._build_paho()
 
     @property
@@ -253,11 +257,13 @@ class MqttClient:
         if rc != 0:
             log.error("MQTT connect failed rc=%s", rc)
             return
+        self._connected = True
         log.info("MQTT connected; publishing birth + subscribing to cmd")
         self.publish_birth()
         self._client.subscribe(self._topics.cmd, QOS_CMD)
 
     def _on_disconnect(self, *args, **kwargs):  # noqa: ANN002, ANN003, ARG002
+        self._connected = False
         log.warning("MQTT disconnected; relying on reconnect/backoff")
 
     def _on_message(self, client, userdata, msg):  # noqa: ANN001, ARG002
@@ -272,14 +278,24 @@ class MqttClient:
                 log.exception("on_cmd callback raised")
 
     def reconnect_loop(self) -> None:
-        """Blocking reconnect-with-backoff loop (run in a thread by main)."""
+        """Backstop reconnect-with-backoff loop (run in a thread by main).
+
+        paho's network loop already auto-reconnects a dropped connection; this
+        loop only acts when the client is **actually disconnected**, so it never
+        churns a healthy connection. (The previous version called ``reconnect()``
+        unconditionally every ``reconnect_min_s`` — which tore down and rebuilt a
+        good connection ~once a second.)
+        """
         delay = self._cfg.reconnect_min_s
         while not self._stop.is_set():
             self._stop.wait(delay)
             if self._stop.is_set():
                 break
+            if self._connected:
+                delay = self._cfg.reconnect_min_s
+                continue
             try:
-                self._client.reconnect()
+                self._client.reconnect()  # on success, _on_connect sets _connected
                 delay = self._cfg.reconnect_min_s
             except Exception as exc:  # noqa: BLE001
                 log.warning("reconnect failed: %s (backoff %.1fs)", exc, delay)
