@@ -13,8 +13,10 @@ from app.authz import AuthzEngine
 from app.catalog import load_catalog
 from app.models import AuditRow, Cmd, CmdResult
 
-REPO = Path(__file__).resolve().parents[4]
-VERBS_YAML = REPO / "fleet" / "catalog" / "verbs.yaml"
+# Repo root = the fleet/ tree (tests -> backend -> cloud -> root). Resolve the
+# shared verb catalog from there, mirroring app.config (robust to repo name).
+REPO = Path(__file__).resolve().parents[3]
+VERBS_YAML = REPO / "catalog" / "verbs.yaml"
 
 
 class FakeClock:
